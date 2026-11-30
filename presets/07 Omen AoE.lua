@@ -1,0 +1,28 @@
+-- From "The Beast Within -- A Guide to Blue Mage" (FFXIAH forum, spell sets section).
+return {
+	name = 'Omen AoE',
+	points = '80 points (1200 JP gift helps)',
+	description = 'Evasion Bonus V plus melee traits for Omen packs and crystals.',
+	spells = {
+		"Barbed Crescent",
+		"Delta Thrust",
+		"Empty Thrash",
+		"Heavy Strike",
+		"Thrashing Assault",
+		"Sudden Lunge",
+		"Fantod",
+		"Screwdriver",
+		"Silent Storm",
+		"Tempestuous Upheaval",
+		"Occultation",
+		"Dream Flower",
+		"Sheep Song",
+		"Nat. Meditation",
+		"Cocoon",
+		"Erratic Flutter",
+		"Magic Fruit",
+		"Regeneration",
+		"Entomb",
+		"Spectral Floe",
+	},
+}

@@ -8,7 +8,7 @@ local spellinfo = require('res/spellinfo')
 
 local G = {}
 
-G.PAGES = {'Traits', 'Utility', 'Damage', 'Procs'}
+G.PAGES = {'Traits', 'Utility', 'Damage', 'Procs', 'Presets'}
 
 local TRAIT_ORDER = {
 	'Dual Wield', 'Double/Triple Attack', 'Attack Bonus', 'Accuracy Bonus', 'Store TP', 'Skillchain Bonus',

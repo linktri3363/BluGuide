@@ -96,26 +96,81 @@ function M.blocked(id)
 	return nil
 end
 
--- Add or remove a spell. Updates the local copy at once so quick clicks don't pick the same slot twice.
--- Returns true if a request was sent to the game.
+--------------------------------------------------------------------------------------------------
+-- Changes to the game go through a queue, one every SET_SPEED seconds (same pacing as AzureSets).
+-- The local copy updates at once, so the window and quick clicks never wait on the game.
+--------------------------------------------------------------------------------------------------
+local SET_SPEED = 0.65
+local queue, pumping = {}, false
+M.on_send = nil   -- called after each request (bluguide.lua uses it to hold off re-reading the set)
+
+local function pump()
+	local op = table.remove(queue, 1)
+	if not op then pumping = false return end
+	if op[1] == 'remove' then windower.ffxi.remove_blue_magic_spell(op[2])
+	else windower.ffxi.set_blue_magic_spell(op[2], op[3]) end
+	if M.on_send then M.on_send() end
+	coroutine.schedule(pump, SET_SPEED)
+end
+
+local function send(op)
+	queue[#queue + 1] = op
+	if not pumping then pumping = true; pump() end
+end
+
+function M.busy() return pumping or #queue > 0 end
+
+local function free_slot()
+	for i = 1, M.limits.slots do
+		if M.set[i] == nil then return i end
+	end
+end
+
+-- Add or remove a spell. Returns true if a change was queued.
 function M.toggle(id)
 	local slot = M.slot_of[id]
 	if slot then
-		windower.ffxi.remove_blue_magic_spell(slot)
 		M.set[slot] = nil
 		recount()
+		send({'remove', slot})
 		return true
 	end
 	if M.blocked(id) then return false end
-	for i = 1, M.limits.slots do
-		if M.set[i] == nil then
-			windower.ffxi.set_blue_magic_spell(id, i)
+	local i = free_slot()
+	if not i then return false end
+	M.set[i] = id
+	recount()
+	send({'set', id, i})
+	return true
+end
+
+-- Make the set exactly `ids` (already checked to fit): remove what isn't wanted, then add the rest.
+-- Spells already in place stay in their slots. Returns the number of changes queued.
+function M.apply(ids)
+	local want, n = {}, 0
+	for _, id in ipairs(ids) do want[id] = true end
+	local removes = {}
+	for slot, id in pairs(M.set) do
+		if not want[id] then removes[#removes + 1] = slot end
+	end
+	table.sort(removes)
+	for _, slot in ipairs(removes) do
+		M.set[slot] = nil
+		send({'remove', slot})
+		n = n + 1
+	end
+	recount()
+	for _, id in ipairs(ids) do
+		if not M.slot_of[id] then
+			local i = free_slot()
+			if not i then break end
 			M.set[i] = id
 			recount()
-			return true
+			send({'set', id, i})
+			n = n + 1
 		end
 	end
-	return false
+	return n
 end
 
 -- Trait points from the set (plus gifts), as the game counts them.

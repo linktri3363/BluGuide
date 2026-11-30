@@ -11,6 +11,7 @@ local images = require('images')
 local G = require('groups')
 local M = require('model')
 local spellinfo = require('res/spellinfo')
+local PR = require('presets')
 
 local UI = {}
 
@@ -25,7 +26,8 @@ local W = PAD + SET_W + PAD + LIST_W + PAD
 local X_LIST = PAD + SET_W + PAD
 local Y_TITLE, Y_TABS, Y_BODY = 0, 26, 52
 local Y_DETAIL = Y_BODY + BODY_ROWS * LINE_H + GAP
-local Y_HELP = Y_DETAIL + ROW_H + GAP
+local DETAIL_H = 36             -- two lines
+local Y_HELP = Y_DETAIL + DETAIL_H + GAP
 local HELP_H = 52
 local SCROLL_STEP = 3
 
@@ -58,6 +60,7 @@ local ctx                -- {settings, msg}
 local widgets, by_id = {}, {}
 local state = {open = false, hovered = nil, hovered_kind = nil, drag = nil, pressed = false, rows = {}, scroll = {}}
 local pages = nil        -- from G.build, per level
+local presets = {}       -- from PR.load_all
 local built_level = nil
 
 --------------------------------------------------------------------------------------------------
@@ -104,7 +107,7 @@ local function place_widgets()
 end
 
 local function help_visible() return ctx.settings.show_instructions end
-local function window_h() return (help_visible() and (Y_HELP + HELP_H) or (Y_DETAIL + ROW_H)) + PAD end
+local function window_h() return (help_visible() and (Y_HELP + HELP_H) or (Y_DETAIL + DETAIL_H)) + PAD end
 
 local function is_shown(wdg)
 	if wdg.id == 'help' then return help_visible() end
@@ -117,6 +120,25 @@ end
 local function chars(width) return math.floor((width - 8) / (0.75 * ctx.settings.font_size)) end
 local function short(s, n) return #s <= n and s or (s:sub(1, n - 1) .. '~') end
 local function pad(s, n) s = short(s, n); return s .. string.rep(' ', n - #s) end
+
+-- Cut text with color codes to n visible characters per line (at most two lines).
+local function fit(s, n)
+	local out_lines = {}
+	for line in (s .. '\n'):gmatch('(.-)\n') do
+		if #out_lines == 2 then break end
+		local out, seen, i = {}, 0, 1
+		while i <= #line do
+			local code = line:match('^\\cs%(%d+,%d+,%d+%)', i) or line:match('^\\cr', i)
+			if code then out[#out + 1] = code; i = i + #code
+			else
+				if seen == n then out[#out] = (out[#out] or ''):sub(1, -2) .. '~'; break end
+				out[#out + 1] = line:sub(i, i); seen = seen + 1; i = i + 1
+			end
+		end
+		out_lines[#out_lines + 1] = table.concat(out)
+	end
+	return table.concat(out_lines, '\n')
+end
 
 --------------------------------------------------------------------------------------------------
 -- Groups and rows
@@ -144,12 +166,34 @@ local function visible_spells(group)
 	return out
 end
 
+-- Presets show each entry as the spell it would use for you (first learned choice).
+local function preset_groups()
+	local out = {}
+	for _, p in ipairs(presets) do
+		local list = {}
+		for _, e in ipairs(p.entries) do
+			local id = e.ids[1]
+			for _, c in ipairs(e.ids) do if M.is_learned(c) or M.in_set(c) then id = c break end end
+			local label = spellinfo[id].name .. (#e.ids > 1 and (' +' .. (#e.ids - 1)) or '') .. (e.skip_if_sub and ' *' or '')
+			list[#list + 1] = {id = id, label = label, cost = spellinfo[id].cost, entry = e}
+		end
+		out[#out + 1] = {key = 'P:' .. p.name, title = p.name, preset = p, spells = list}
+	end
+	return out
+end
+
+local function current_groups()
+	if ctx.settings.tab == 'Presets' then return preset_groups() end
+	return pages and pages[ctx.settings.tab] or {}
+end
+
 local function build_rows()
 	local rows, open = {}, expanded_set()
-	for _, group in ipairs(pages and pages[ctx.settings.tab] or {}) do
+	for _, group in ipairs(current_groups()) do
 		local list = visible_spells(group)
-		if #list > 0 or group.trait then
+		if #list > 0 or group.trait or group.preset then
 			rows[#rows + 1] = {kind = 'header', group = group, open = open[group.key] or false}
+			if open[group.key] and group.preset then rows[#rows + 1] = {kind = 'load', group = group} end
 			if open[group.key] then
 				for _, sp in ipairs(list) do rows[#rows + 1] = {kind = 'spell', group = group, spell = sp} end
 			end
@@ -165,7 +209,7 @@ local function set_scroll(v) state.scroll[ctx.settings.tab] = math.max(0, math.m
 --------------------------------------------------------------------------------------------------
 -- Actions
 --------------------------------------------------------------------------------------------------
-local render
+local render, detail_for_load
 
 local function toggle_group(group)
 	local open = expanded_set()
@@ -178,7 +222,7 @@ end
 -- Open or close every group on the current page (closes if any are open).
 function UI.set_all(want_open)
 	local open = expanded_set()
-	local groups = pages and pages[ctx.settings.tab] or {}
+	local groups = current_groups()
 	if want_open == nil then
 		want_open = true
 		for _, g in ipairs(groups) do if open[g.key] then want_open = false break end end
@@ -200,6 +244,47 @@ local function toggle_spell(id)
 	ctx.touched()
 	build_rows()
 	render()
+end
+
+-- Load a preset: swap out what isn't in it, add what is, in the preset's order until you run out of room.
+function UI.load_preset(p)
+	if not M.is_blu then ctx.msg('Switch to BLU (main or sub) first.') return end
+	local ids, r = PR.plan(p, M)
+	local n = M.apply(ids)
+	ctx.touched()
+	if n == 0 then ctx.msg(p.name .. ' is already set.')
+	else ctx.msg(('Loading %s: %d change(s), %d spells, %d/%d points.'):format(p.name, n, #ids, r.cost, M.limits.points)) end
+	if #r.missing > 0 then ctx.msg('Not learned (skipped): ' .. table.concat(r.missing, ', ')) end
+	if #r.no_room > 0 then ctx.msg('No room for: ' .. table.concat(r.no_room, ', ')) end
+	if #r.skipped > 0 then ctx.msg('Not needed with /' .. (M.sub or '?') .. ': ' .. table.concat(r.skipped, ', ')) end
+	build_rows()
+	render()
+end
+
+function UI.load_preset_named(name)
+	local needle = (name or ''):lower()
+	for _, p in ipairs(presets) do
+		if p.name:lower() == needle or p.file:lower() == needle or p.file:lower() == needle .. '.lua' then UI.load_preset(p) return end
+	end
+	ctx.msg('No preset named "' .. tostring(name) .. '". //bg presets lists them.')
+end
+
+function UI.load_presets(report)
+	local list, errors = PR.load_all()
+	presets = list
+	for _, e in ipairs(errors) do ctx.msg('Preset not loaded - ' .. e) end
+	for _, p in ipairs(list) do
+		for _, w in ipairs(p.warnings) do ctx.msg(p.file .. ': ' .. w) end
+	end
+	if report then
+		ctx.msg(#list .. ' preset(s):')
+		for _, p in ipairs(list) do
+			local cost = 0
+			for _, e in ipairs(p.entries) do cost = cost + spellinfo[e.ids[1]].cost end
+			ctx.msg(('  %-22s %2d spells, %2d points'):format(p.name, #p.entries, cost))
+		end
+	end
+	if state.open then build_rows(); render() end
 end
 
 function UI.set_tab(name)
@@ -258,14 +343,16 @@ local function build()
 		add('tab' .. k, tx, Y_TABS, w, ROW_H, {text = tab, on_click = function() UI.set_tab(tab) end})
 		tx = tx + w + GAP
 	end
-	add('learned', X_LIST + LIST_W - 96, Y_TABS, 96, ROW_H, {on_click = UI.toggle_learned})
+	add('learned', W - 56 - 100, Y_TITLE + 2, 100, ROW_H - 4, {text_dy = 1, on_click = UI.toggle_learned})
 
 	for r = 1, BODY_ROWS do
 		add('row' .. r, X_LIST, Y_BODY + (r - 1) * LINE_H, LIST_W - BAR_W - 2, LINE_H - 1, {color = C.entry, text_dy = 1, kind = 'row', data = r,
 			on_click = function()
 				local row = state.rows[get_scroll() + r]
 				if not row then return end
-				if row.kind == 'header' then toggle_group(row.group) else toggle_spell(row.spell.id) end
+				if row.kind == 'header' then toggle_group(row.group)
+				elseif row.kind == 'load' then UI.load_preset(row.group.preset)
+				else toggle_spell(row.spell.id) end
 			end,
 			on_right = function()
 				local row = state.rows[get_scroll() + r]
@@ -275,11 +362,11 @@ local function build()
 	add('track', X_LIST + LIST_W - BAR_W, Y_BODY, BAR_W, BODY_ROWS * LINE_H - 1, {color = C.track, label = false})
 	add('thumb', X_LIST + LIST_W - BAR_W, Y_BODY, BAR_W, 10, {color = C.thumb, label = false})
 
-	add('detail', PAD, Y_DETAIL, W - 2 * PAD, ROW_H, {color = C.slot})
+	add('detail', PAD, Y_DETAIL, W - 2 * PAD, DETAIL_H, {color = C.slot})
 	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, text =
 		DIM .. 'Click a spell to add or remove it. Click a header to open or close it; right-click a\n' ..
 		'header to open or close the whole page. Scroll the list. Click a spell on the left to remove it.\n' ..
-		'Drag the title bar to move.  [Learned] hides spells you haven\'t learned.  [?] hides this help.'})
+		'Presets: open one and click "Load this preset".  [Learned] hides spells you haven\'t learned.  [?] hides this help.'})
 end
 
 --------------------------------------------------------------------------------------------------
@@ -305,6 +392,13 @@ local function header_text(group, open, width)
 		local name_w = math.max(8, width - 2 - 5 - len)
 		return WHITE .. sign .. pad(group.title, name_w) .. (pts > 0 and GOLD or DIM) .. string.format('%2dpt ', pts) ..
 			table.concat(parts, ' ') .. '\\cr'
+	end
+	if group.preset then
+		local cost = 0
+		for _, sp in ipairs(group.spells) do cost = cost + sp.cost end
+		local loaded = M.is_blu and PR.is_loaded(group.preset, M)
+		return WHITE .. sign .. pad(group.title, width - 8) .. (loaded and GREEN or DIM) .. string.format('%2dpt', cost) ..
+			(loaded and ' ok' or '   ') .. '\\cr'
 	end
 	local inset = 0
 	for _, sp in ipairs(group.spells) do if M.in_set(sp.id) then inset = inset + 1 end end
@@ -347,6 +441,15 @@ local function detail_for_trait(trait)
 	return GOLD .. trait.name .. '\\cr' .. DIM .. '  ' .. pts .. ' points' .. gift ..
 		(next_at and ('  next tier at ' .. next_at) or '  max tier') ..
 		(#subs > 0 and ('  subs: ' .. table.concat(subs, ', ')) or '')
+end
+
+detail_for_load = function(p)
+	local ids, r = PR.plan(p, M)
+	local bits = {GOLD .. 'Load ' .. p.name .. '\\cr' .. DIM, #ids .. ' spells', r.cost .. '/' .. M.limits.points .. ' points'}
+	if #r.missing > 0 then bits[#bits + 1] = RED .. #r.missing .. ' not learned' .. DIM end
+	if #r.no_room > 0 then bits[#bits + 1] = RED .. #r.no_room .. ' won\'t fit' .. DIM end
+	if #r.skipped > 0 then bits[#bits + 1] = #r.skipped .. ' not needed with /' .. (M.sub or '?') end
+	return table.concat(bits, '  ')
 end
 
 render = function()
@@ -393,6 +496,9 @@ render = function()
 			if row.kind == 'header' then
 				wdg.label:text(header_text(row.group, row.open, list_w))
 				set_color(wdg, hovered and C.hover or C.header)
+			elseif row.kind == 'load' then
+				wdg.label:text(GOLD .. '  > Load this preset\\cr')
+				set_color(wdg, hovered and C.hover or C.entry)
 			else
 				wdg.label:text(spell_text(row, list_w))
 				set_color(wdg, hovered and C.hover or C.entry)
@@ -423,12 +529,18 @@ render = function()
 			detail = detail_for_spell(M.set[tonumber(slot)])
 		elseif r then
 			local row = state.rows[top + tonumber(r)]
-			if row and row.kind == 'spell' then detail = detail_for_spell(row.spell.id)
+			if row and row.kind == 'load' then detail = detail_for_load(row.group.preset)
+			elseif row and row.kind == 'spell' and row.spell.entry and #row.spell.entry.ids > 1 then
+				detail = detail_for_spell(row.spell.id) .. '\n' .. DIM .. 'Choices: ' .. table.concat(row.spell.entry.names, ', ')
+			elseif row and row.kind == 'spell' then detail = detail_for_spell(row.spell.id)
+			elseif row and row.group.preset then
+				local p = row.group.preset
+				detail = GOLD .. p.name .. '\\cr' .. DIM .. (p.points_note and ('  needs ' .. p.points_note) or '') .. '\n' .. p.description
 			elseif row and row.group.trait then detail = detail_for_trait(row.group.trait)
 			elseif row then detail = GOLD .. row.group.title .. '\\cr' .. DIM .. '  ' .. #row.group.spells .. ' spells' end
 		end
 	end
-	by_id.detail.label:text(short(detail, 400))
+	by_id.detail.label:text(fit(detail, chars(W - 2 * PAD)))
 
 	for _, id in ipairs({'helpbtn', 'close'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
 
@@ -456,8 +568,10 @@ function UI.refresh()
 	if state.open then render() end
 end
 
+local presets_loaded = false
 function UI.open()
 	build()
+	if not presets_loaded then presets_loaded = true; UI.load_presets(false) end
 	state.open = true
 	UI.refresh()
 	place_widgets()

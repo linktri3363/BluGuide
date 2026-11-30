@@ -45,6 +45,8 @@ local function on_ready(first_load)
 		msg = msg,
 		touched = function() last_change = os.time(); need_sync = true end,
 	})
+	M.on_send = function() last_change = os.time(); need_sync = true end
+	ui.load_presets(false)
 	if first_load or settings.auto_show then open_if_blu(first_load) end
 end
 
@@ -52,7 +54,9 @@ local function cmd_help()
 	msg('Commands (//bg or //bluguide):')
 	msg('  //bg                 open or close the window')
 	msg('  show | hide          open or close the window')
-	msg('  tab <name>           Traits, Utility, Damage or Procs')
+	msg('  tab <name>           Traits, Utility, Damage, Procs or Presets')
+	msg('  presets              list presets (reloads the presets folder)')
+	msg('  preset <name>        load a preset')
 	msg('  expand | collapse    open or close every group on the current page')
 	msg('  learned              show only spells you\'ve learned (toggle)')
 	msg('  auto                 open automatically when you change to BLU (toggle)')
@@ -70,7 +74,11 @@ windower.register_event('addon command', function(cmd, ...)
 	elseif cmd == 'show' or cmd == 'open' then open_if_blu(true)
 	elseif cmd == 'hide' or cmd == 'close' then ui.close()
 	elseif cmd == 'tab' then
-		if not ui.set_tab(args[1]) then msg('Tabs: Traits, Utility, Damage, Procs.') end
+		if not ui.set_tab(args[1]) then msg('Tabs: Traits, Utility, Damage, Procs, Presets.') end
+	elseif cmd == 'presets' then ui.load_presets(true)
+	elseif cmd == 'preset' then
+		if not M.busy() then M.refresh() end
+		ui.load_preset_named(table.concat(args, ' '))
 	elseif cmd == 'expand' then ui.set_all(true)
 	elseif cmd == 'collapse' then ui.set_all(false)
 	elseif cmd == 'learned' then
@@ -114,7 +122,7 @@ end)
 windower.register_event('prerender', function()
 	if not settings or not ui.is_open() then return end
 	local now = os.time()
-	if now - last_change < SYNC_HOLD then return end
+	if M.busy() or now - last_change < SYNC_HOLD then return end
 	if need_sync or now - last_poll > 10 then
 		need_sync, last_poll = false, now
 		ui.refresh()

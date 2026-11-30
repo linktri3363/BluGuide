@@ -24,13 +24,14 @@ Clone this repo into `Windower\addons\bluguide`.
   - **Utility:** spells by effect (Haste, Refresh, Slow, Stun...).
   - **Damage:** spells by skillchain property and by nuke element.
   - **Procs:** Voidwatch elements and Abyssea.
+  - **Presets:** ready-made spell sets. Open one to see its spells, then click **> Load this preset**.
 - **Click a header** to open or close it. **Right-click a header** to open or close every group on that page.
   Groups start closed, and the ones you open stay open next time.
 - **Click a spell** to add it to your set or remove it. Green = in your set, white = you can add it,
   red = not enough slots or points, grey = not learned.
 - **Hover** anything for details at the bottom: level, cost, element, skillchain, effects, or a trait's
   points, gifts and next tier.
-- **Scroll** the list. Drag the title bar to move the window. **[Learned]** hides spells you haven't learned.
+- **Scroll** the list. Drag the title bar to move the window. **[Learned]** (title bar) hides spells you haven't learned.
   **[?]** hides the help. **[X]** closes the window (the addon stays loaded).
 
 ## Commands (`//bg` or `//bluguide`)
@@ -38,13 +39,31 @@ Clone this repo into `Windower\addons\bluguide`.
 |---|---|
 | *(none)* | Open or close the window |
 | `show` / `hide` | Open or close the window |
-| `tab <name>` | Traits, Utility, Damage or Procs |
+| `tab <name>` | Traits, Utility, Damage, Procs or Presets |
+| `presets` | List presets (reloads the `presets` folder) |
+| `preset <name>` | Load a preset |
 | `expand` / `collapse` | Open or close every group on the current page |
 | `learned` | Show only spells you've learned (toggle) |
 | `auto` | Open automatically when you change to BLU (toggle, on by default) |
 | `refresh` | Re-read your set from the game |
 | `reset` | Move the window back to the top-left |
 | `help toggle` | Turn the on-screen help on or off |
+
+## Presets
+The starter presets are the spell sets from **The Beast Within -- A Guide to Blue Mage** on FFXIAH:
+Basic DD, Intermediate DD, Advanced DD, Zahak Reborn, Dynamis, AoE and Omen AoE.
+
+Loading a preset:
+- Takes spells in the preset's order until you run out of slots or points, and tells you what didn't fit.
+- Skips spells you haven't learned and lists them. Where the guide gives a choice of spells, the first one
+  you've learned is used.
+- Keeps spells that are already set and only changes the rest, one change every 0.65 seconds
+  (the same pace as AzureSets).
+
+**Advanced DD** costs 75 points at today's spell costs, more than the 70 the guide lists. With 70 points it
+loads everything except its last two spells (Diffusion Ray and the flexible pick).
+
+Make your own by copying a file in `presets/`. See [presets/README.md](presets/README.md).
 
 Settings (position, font, size, tab, open groups) are saved in `data/settings.xml`.
 
@@ -54,5 +73,5 @@ Settings (position, font, size, tab, open groups) are saved in `data/settings.xm
 - Job point gifts no longer count when BLU is your sub job.
 - Gilfinder/TH no longer gets gift points (a name mismatch let it through).
 - Clicking two spells quickly no longer tries to put them in the same slot.
-- Empty slots reported by the game are handled correctly.
+- Empty slots (which the game reports as spell 512) no longer break loading.
 - Changing jobs no longer reloads or unloads the addon; the window just closes or opens.
