@@ -28,7 +28,7 @@ local Y_TITLE, Y_TABS, Y_BODY = 0, 26, 52
 local Y_DETAIL = Y_BODY + BODY_ROWS * LINE_H + GAP
 local DETAIL_H = 36             -- two lines
 local Y_HELP = Y_DETAIL + DETAIL_H + GAP
-local HELP_H = 52
+local HELP_H = 70
 local SCROLL_STEP = 3
 
 local C = {
@@ -364,9 +364,10 @@ local function build()
 
 	add('detail', PAD, Y_DETAIL, W - 2 * PAD, DETAIL_H, {color = C.slot})
 	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, text =
-		DIM .. 'Click a spell to add or remove it. Click a header to open or close it; right-click a\n' ..
-		'header to open or close the whole page. Scroll the list. Click a spell on the left to remove it.\n' ..
-		'Presets: open one and click "Load this preset".  [Learned] hides spells you haven\'t learned.  [?] hides this help.'})
+		DIM .. 'Click a spell to add or remove it. Click one on the left to remove.\n' ..
+		'Click a header to open or close it. Right-click: whole page.\n' ..
+		'Presets: open one and click "Load this preset". Scroll the list.\n' ..
+		'[Learned] hides unlearned spells. [?] hides this help.'})
 end
 
 --------------------------------------------------------------------------------------------------
