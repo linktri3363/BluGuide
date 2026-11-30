@@ -121,23 +121,37 @@ local function chars(width) return math.floor((width - 8) / (0.75 * ctx.settings
 local function short(s, n) return #s <= n and s or (s:sub(1, n - 1) .. '~') end
 local function pad(s, n) s = short(s, n); return s .. string.rep(' ', n - #s) end
 
--- Cut text with color codes to n visible characters per line (at most two lines).
-local function fit(s, n)
-	local out_lines = {}
-	for line in (s .. '\n'):gmatch('(.-)\n') do
-		if #out_lines == 2 then break end
-		local out, seen, i = {}, 0, 1
-		while i <= #line do
-			local code = line:match('^\\cs%(%d+,%d+,%d+%)', i) or line:match('^\\cr', i)
-			if code then out[#out + 1] = code; i = i + #code
-			else
-				if seen == n then out[#out] = (out[#out] or ''):sub(1, -2) .. '~'; break end
-				out[#out + 1] = line:sub(i, i); seen = seen + 1; i = i + 1
-			end
-		end
-		out_lines[#out_lines + 1] = table.concat(out)
+-- Word-wrap text that has color codes to n visible characters per line, at most `max_lines` lines.
+-- Each new line starts with the color that was active where it broke. Explicit \n starts a new line.
+local CODE = '\\cs%(%d+,%d+,%d+%)'
+local function visible_len(s) return #(s:gsub(CODE, ''):gsub('\\cr', '')) end
+local function last_color(s, current)
+	for code in s:gmatch('(\\c[sr][^\\]*)') do
+		current = code:match('^' .. CODE) or (code:sub(1, 3) == '\\cr' and '' or current)
 	end
-	return table.concat(out_lines, '\n')
+	return current
+end
+local function wrap(s, n, max_lines)
+	local lines, color = {}, ''
+	for para in (s .. '\n'):gmatch('(.-)\n') do
+		local cur, len = color, 0
+		for gap, word in para:gmatch('( *)([^ ]+)') do
+			local wlen = visible_len(word)
+			local sep = len > 0 and gap or ''
+			if len > 0 and len + #sep + wlen > n then
+				lines[#lines + 1] = cur
+				cur, len, sep = color, 0, ''
+			end
+			cur, len = cur .. sep .. word, len + #sep + wlen
+			color = last_color(word, color)
+		end
+		lines[#lines + 1] = cur
+	end
+	if #lines > max_lines then
+		lines[max_lines] = lines[max_lines] .. '~'
+		for k = #lines, max_lines + 1, -1 do lines[k] = nil end
+	end
+	return table.concat(lines, '\n')
 end
 
 --------------------------------------------------------------------------------------------------
@@ -541,7 +555,7 @@ render = function()
 			elseif row then detail = GOLD .. row.group.title .. '\\cr' .. DIM .. '  ' .. #row.group.spells .. ' spells' end
 		end
 	end
-	by_id.detail.label:text(fit(detail, chars(W - 2 * PAD)))
+	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 2))
 
 	for _, id in ipairs({'helpbtn', 'close'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
 
