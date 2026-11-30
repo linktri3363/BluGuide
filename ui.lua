@@ -1,0 +1,562 @@
+--------------------------------------------------------------------------------------------------
+-- ui.lua - bluGuide's window. Same look and controls as MacroBuilder.
+-- By Linktri. MIT License (original bluGuide by Anissa of Cerberus, BSD 3-Clause; see LICENSE).
+--
+-- Left: your current set. Click a spell there to remove it.
+-- Right: Traits / Utility / Damage / Procs. Click a header to open or close it, right-click a header
+-- to open or close every group on the page. Click a spell to add or remove it. Scroll the list.
+--------------------------------------------------------------------------------------------------
+local texts  = require('texts')
+local images = require('images')
+local G = require('groups')
+local M = require('model')
+local spellinfo = require('res/spellinfo')
+
+local UI = {}
+
+-- Layout (pixels, relative to the window's top-left corner)
+local PAD, GAP = 8, 4
+local ROW_H = 22                 -- title bar, tabs, detail strip
+local LINE_H = 16                -- list rows
+local SET_W, LIST_W = 214, 336
+local BAR_W = 6                  -- scroll bar
+local BODY_ROWS = 24
+local W = PAD + SET_W + PAD + LIST_W + PAD
+local X_LIST = PAD + SET_W + PAD
+local Y_TITLE, Y_TABS, Y_BODY = 0, 26, 52
+local Y_DETAIL = Y_BODY + BODY_ROWS * LINE_H + GAP
+local Y_HELP = Y_DETAIL + ROW_H + GAP
+local HELP_H = 52
+local SCROLL_STEP = 3
+
+local C = {
+	window = {225, 16, 20, 28},
+	bar    = {255, 34, 42, 60},
+	button = {255, 46, 56, 78},
+	hover  = {255, 72, 88, 120},
+	active = {255, 74, 96, 140},
+	slot   = {255, 28, 34, 46},
+	filled = {255, 40, 52, 72},
+	header = {255, 38, 48, 66},
+	entry  = {255, 30, 37, 50},
+	track  = {255, 26, 32, 44},
+	thumb  = {255, 80, 96, 128},
+	help   = {230, 26, 32, 44},
+}
+
+local WHITE, DIM, GOLD = '\\cs(235,235,235)', '\\cs(150,160,180)', '\\cs(255,210,110)'
+local GREEN, RED, GREY = '\\cs(110,255,110)', '\\cs(255,110,110)', '\\cs(120,124,132)'
+local GREY_TIER = '\\cs(110,116,128)'
+
+-- Spell colors in your set, by element.
+local ELEMENT_COLOR = {
+	[0] = '\\cs(255,90,90)', '\\cs(180,180,255)', '\\cs(90,255,90)', '\\cs(255,255,90)',
+	'\\cs(255,90,255)', '\\cs(120,140,255)', '\\cs(235,235,255)', '\\cs(180,180,180)', [15] = '\\cs(220,140,60)',
+}
+
+local ctx                -- {settings, msg}
+local widgets, by_id = {}, {}
+local state = {open = false, hovered = nil, hovered_kind = nil, drag = nil, pressed = false, rows = {}, scroll = {}}
+local pages = nil        -- from G.build, per level
+local built_level = nil
+
+--------------------------------------------------------------------------------------------------
+-- Widgets (same approach as MacroBuilder: an image box plus an optional text label)
+--------------------------------------------------------------------------------------------------
+local function origin() return ctx.settings.pos.x, ctx.settings.pos.y end
+
+local function text_settings(x, y)
+	return {
+		pos = {x = x, y = y},
+		bg = {visible = false},
+		flags = {draggable = false},
+		text = {font = ctx.settings.font, size = ctx.settings.font_size, red = 235, green = 235, blue = 235,
+			stroke = {width = 1, alpha = 160, red = 0, green = 0, blue = 0}},
+	}
+end
+
+local function add(id, x, y, w, h, opts)
+	opts = opts or {}
+	local ox, oy = origin()
+	local wdg = {id = id, x = x, y = y, w = w, h = h, color = opts.color or C.button, on_click = opts.on_click,
+		on_right = opts.on_right, visible = opts.visible, text_dy = opts.text_dy or 3, kind = opts.kind, data = opts.data}
+	wdg.box = images.new({pos = {x = ox + x, y = oy + y}, size = {width = w, height = h}, draggable = false,
+		color = {alpha = wdg.color[1], red = wdg.color[2], green = wdg.color[3], blue = wdg.color[4]}, texture = {fit = false}})
+	if opts.label ~= false then
+		wdg.label = texts.new(opts.text or '', text_settings(ox + x + 4, oy + y + wdg.text_dy))
+	end
+	widgets[#widgets + 1] = wdg
+	by_id[id] = wdg
+	return wdg
+end
+
+local function set_color(wdg, c)
+	wdg.box:color(c[2], c[3], c[4])
+	wdg.box:alpha(c[1])
+end
+
+local function place_widgets()
+	local ox, oy = origin()
+	for _, wdg in ipairs(widgets) do
+		wdg.box:pos(ox + wdg.x, oy + wdg.y)
+		if wdg.label then wdg.label:pos(ox + wdg.x + 4, oy + wdg.y + wdg.text_dy) end
+	end
+end
+
+local function help_visible() return ctx.settings.show_instructions end
+local function window_h() return (help_visible() and (Y_HELP + HELP_H) or (Y_DETAIL + ROW_H)) + PAD end
+
+local function is_shown(wdg)
+	if wdg.id == 'help' then return help_visible() end
+	return wdg.visible ~= false
+end
+
+--------------------------------------------------------------------------------------------------
+-- Text helpers
+--------------------------------------------------------------------------------------------------
+local function chars(width) return math.floor((width - 8) / (0.75 * ctx.settings.font_size)) end
+local function short(s, n) return #s <= n and s or (s:sub(1, n - 1) .. '~') end
+local function pad(s, n) s = short(s, n); return s .. string.rep(' ', n - #s) end
+
+--------------------------------------------------------------------------------------------------
+-- Groups and rows
+--------------------------------------------------------------------------------------------------
+local function expanded_set()
+	local t = {}
+	for key in (ctx.settings.expanded or ''):gmatch('[^|]+') do t[key] = true end
+	return t
+end
+
+local function save_expanded(t)
+	local keys = {}
+	for k in pairs(t) do keys[#keys + 1] = k end
+	table.sort(keys)
+	ctx.settings.expanded = table.concat(keys, '|')
+	ctx.settings:save()
+end
+
+local function visible_spells(group)
+	if not ctx.settings.learned_only then return group.spells end
+	local out = {}
+	for _, sp in ipairs(group.spells) do
+		if M.is_learned(sp.id) or M.in_set(sp.id) then out[#out + 1] = sp end
+	end
+	return out
+end
+
+local function build_rows()
+	local rows, open = {}, expanded_set()
+	for _, group in ipairs(pages and pages[ctx.settings.tab] or {}) do
+		local list = visible_spells(group)
+		if #list > 0 or group.trait then
+			rows[#rows + 1] = {kind = 'header', group = group, open = open[group.key] or false}
+			if open[group.key] then
+				for _, sp in ipairs(list) do rows[#rows + 1] = {kind = 'spell', group = group, spell = sp} end
+			end
+		end
+	end
+	state.rows = rows
+end
+
+local function max_scroll() return math.max(0, #state.rows - BODY_ROWS) end
+local function get_scroll() return math.min(state.scroll[ctx.settings.tab] or 0, max_scroll()) end
+local function set_scroll(v) state.scroll[ctx.settings.tab] = math.max(0, math.min(max_scroll(), v)) end
+
+--------------------------------------------------------------------------------------------------
+-- Actions
+--------------------------------------------------------------------------------------------------
+local render
+
+local function toggle_group(group)
+	local open = expanded_set()
+	open[group.key] = not open[group.key] or nil
+	save_expanded(open)
+	build_rows()
+	render()
+end
+
+-- Open or close every group on the current page (closes if any are open).
+function UI.set_all(want_open)
+	local open = expanded_set()
+	local groups = pages and pages[ctx.settings.tab] or {}
+	if want_open == nil then
+		want_open = true
+		for _, g in ipairs(groups) do if open[g.key] then want_open = false break end end
+	end
+	for _, g in ipairs(groups) do open[g.key] = want_open or nil end
+	save_expanded(open)
+	build_rows()
+	render()
+end
+
+local function toggle_spell(id)
+	if not M.is_blu then return end
+	if M.in_set(id) then M.toggle(id)
+	else
+		local why = M.blocked(id)
+		if why then ctx.msg(spellinfo[id].name .. ': ' .. why .. '.') return end
+		M.toggle(id)
+	end
+	ctx.touched()
+	build_rows()
+	render()
+end
+
+function UI.set_tab(name)
+	for _, p in ipairs(G.PAGES) do
+		if p:lower() == (name or ''):lower() then
+			ctx.settings.tab = p
+			ctx.settings:save()
+			build_rows()
+			render()
+			return true
+		end
+	end
+	return false
+end
+
+function UI.toggle_learned()
+	ctx.settings.learned_only = not ctx.settings.learned_only
+	ctx.settings:save()
+	build_rows()
+	render()
+end
+
+function UI.toggle_help()
+	ctx.settings.show_instructions = not ctx.settings.show_instructions
+	ctx.settings:save()
+	render()
+end
+
+--------------------------------------------------------------------------------------------------
+-- Build
+--------------------------------------------------------------------------------------------------
+local built = false
+
+local function build()
+	if built then return end
+	built = true
+	add('bg', 0, 0, W, 10, {color = C.window, label = false})
+	add('title', 0, Y_TITLE, W, ROW_H, {color = C.bar})
+	add('helpbtn', W - 52, Y_TITLE + 2, 22, ROW_H - 4, {text = '?', text_dy = 1, on_click = UI.toggle_help})
+	add('close', W - 26, Y_TITLE + 2, 22, ROW_H - 4, {text = 'X', text_dy = 1, on_click = function() UI.close() end})
+
+	-- Left: limits and your set
+	add('limits', PAD, Y_TABS, SET_W, ROW_H, {color = C.slot})
+	for i = 1, 20 do
+		add('slot' .. i, PAD, Y_BODY + (i - 1) * LINE_H, SET_W, LINE_H - 1, {color = C.slot, text_dy = 1, kind = 'slot', data = i,
+			on_click = function()
+				local id = M.set[i]
+				if id then toggle_spell(id) end
+			end})
+	end
+
+	-- Right: tabs, learned filter, rows, scroll bar
+	local tx = X_LIST
+	for k, tab in ipairs(G.PAGES) do
+		local w = 18 + #tab * 7
+		add('tab' .. k, tx, Y_TABS, w, ROW_H, {text = tab, on_click = function() UI.set_tab(tab) end})
+		tx = tx + w + GAP
+	end
+	add('learned', X_LIST + LIST_W - 96, Y_TABS, 96, ROW_H, {on_click = UI.toggle_learned})
+
+	for r = 1, BODY_ROWS do
+		add('row' .. r, X_LIST, Y_BODY + (r - 1) * LINE_H, LIST_W - BAR_W - 2, LINE_H - 1, {color = C.entry, text_dy = 1, kind = 'row', data = r,
+			on_click = function()
+				local row = state.rows[get_scroll() + r]
+				if not row then return end
+				if row.kind == 'header' then toggle_group(row.group) else toggle_spell(row.spell.id) end
+			end,
+			on_right = function()
+				local row = state.rows[get_scroll() + r]
+				if row and row.kind == 'header' then UI.set_all() end
+			end})
+	end
+	add('track', X_LIST + LIST_W - BAR_W, Y_BODY, BAR_W, BODY_ROWS * LINE_H - 1, {color = C.track, label = false})
+	add('thumb', X_LIST + LIST_W - BAR_W, Y_BODY, BAR_W, 10, {color = C.thumb, label = false})
+
+	add('detail', PAD, Y_DETAIL, W - 2 * PAD, ROW_H, {color = C.slot})
+	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, text =
+		DIM .. 'Click a spell to add or remove it. Click a header to open or close it; right-click a\n' ..
+		'header to open or close the whole page. Scroll the list. Click a spell on the left to remove it.\n' ..
+		'Drag the title bar to move.  [Learned] hides spells you haven\'t learned.  [?] hides this help.'})
+end
+
+--------------------------------------------------------------------------------------------------
+-- Render
+--------------------------------------------------------------------------------------------------
+local function spell_color(id)
+	if M.in_set(id) then return GREEN end
+	if not M.is_learned(id) then return GREY end
+	if M.blocked(id) then return RED end
+	return WHITE
+end
+
+local function header_text(group, open, width)
+	local sign = open and '- ' or '+ '
+	if group.trait then
+		local tiers, pts = M.trait_tiers(group.trait)
+		local parts, len = {}, 0
+		for _, t in ipairs(tiers) do
+			local v = tostring(t.value)
+			parts[#parts + 1] = (t.lit and GREEN or GREY_TIER) .. v
+			len = len + #v + 1
+		end
+		local name_w = math.max(8, width - 2 - 5 - len)
+		return WHITE .. sign .. pad(group.title, name_w) .. (pts > 0 and GOLD or DIM) .. string.format('%2dpt ', pts) ..
+			table.concat(parts, ' ') .. '\\cr'
+	end
+	local inset = 0
+	for _, sp in ipairs(group.spells) do if M.in_set(sp.id) then inset = inset + 1 end end
+	return WHITE .. sign .. pad(group.title, width - 8) .. (inset > 0 and GOLD or DIM) .. string.format('%2d/%-2d', inset, #group.spells) .. '\\cr'
+end
+
+local function spell_text(row, width)
+	local sp = row.spell
+	local tail = row.group.trait and string.format('%2d %2d', sp.cost, sp.points) or string.format('%2d', sp.cost)
+	return spell_color(sp.id) .. '  ' .. pad(sp.label, width - 2 - #tail - 1) .. ' ' .. tail .. '\\cr'
+end
+
+local function detail_for_spell(id)
+	local s = spellinfo[id]
+	if not s then return '' end
+	local bits = {GOLD .. s.name .. '\\cr' .. DIM, 'Lv' .. s.level, 'cost ' .. s.cost, G.ELEMENTS[s.element] or '?'}
+	if s.SCA then bits[#bits + 1] = 'SC ' .. s.SCA .. (s.SCB and ('/' .. s.SCB) or '') end
+	local effects = {}
+	for e in pairs(s.effect or {}) do effects[#effects + 1] = e end
+	table.sort(effects)
+	if #effects > 0 then bits[#bits + 1] = table.concat(effects, ', ') end
+	local why = M.blocked(id)
+	if M.in_set(id) then bits[#bits + 1] = GREEN .. 'in set (click to remove)'
+	elseif why then bits[#bits + 1] = RED .. why
+	else bits[#bits + 1] = WHITE .. 'click to add' end
+	return table.concat(bits, '  ')
+end
+
+local function detail_for_trait(trait)
+	local tiers, pts = M.trait_tiers(trait)
+	local next_at
+	for v = 8, 48 do
+		if trait.tiers[v] ~= nil and v > pts then next_at = v break end
+	end
+	local gift = (M.gifts > 0 and pts >= 8 and trait.name ~= 'Double/Triple Attack' and trait.name ~= 'Auto Refresh'
+		and trait.name ~= 'Gilfinder/TH') and (' (incl. +' .. 8 * M.gifts .. ' from gifts)') or ''
+	local subs = {}
+	for job, v in pairs(trait.subs or {}) do subs[#subs + 1] = job .. ' ' .. v end
+	table.sort(subs)
+	return GOLD .. trait.name .. '\\cr' .. DIM .. '  ' .. pts .. ' points' .. gift ..
+		(next_at and ('  next tier at ' .. next_at) or '  max tier') ..
+		(#subs > 0 and ('  subs: ' .. table.concat(subs, ', ')) or '')
+end
+
+render = function()
+	if not state.open then return end
+	by_id.bg.box:size(W, window_h())
+
+	local job = M.is_blu and ((M.main == 'BLU' and ('BLU' .. M.limits.level .. '/' .. (M.sub or '-')) or
+		((M.main or '?') .. '/BLU' .. M.limits.level))) or 'not BLU'
+	by_id.title.label:text(WHITE .. 'bluGuide' .. DIM .. '   ' .. job .. '\\cr')
+
+	local over = M.used.points > M.limits.points
+	by_id.limits.label:text(string.format('%sSlots %s%2d/%-2d  %sPoints %s%2d/%-2d\\cr', DIM, WHITE, M.used.slots, M.limits.slots,
+		DIM, over and RED or WHITE, M.used.points, M.limits.points))
+
+	local set_w = chars(SET_W)
+	for i = 1, 20 do
+		local wdg, id = by_id['slot' .. i], M.set[i]
+		wdg.visible = i <= M.limits.slots
+		if id then
+			local s = spellinfo[id]
+			local name = s and s.name or ('#' .. id)
+			local cost = s and string.format('%2d', s.cost) or ' ?'
+			wdg.label:text((s and ELEMENT_COLOR[s.element] or WHITE) .. pad(name, set_w - 3) .. ' ' .. cost .. '\\cr')
+			set_color(wdg, state.hovered == wdg.id and C.hover or C.filled)
+		else
+			wdg.label:text(GREY .. '-\\cr')
+			set_color(wdg, C.slot)
+		end
+	end
+
+	for k, tab in ipairs(G.PAGES) do
+		local wdg = by_id['tab' .. k]
+		set_color(wdg, tab == ctx.settings.tab and C.active or (state.hovered == wdg.id and C.hover or C.button))
+	end
+	by_id.learned.label:text(ctx.settings.learned_only and (WHITE .. 'Learned: on') or (DIM .. 'Learned: off'))
+	set_color(by_id.learned, ctx.settings.learned_only and C.active or (state.hovered == 'learned' and C.hover or C.button))
+
+	local list_w, top = chars(LIST_W - BAR_W - 2), get_scroll()
+	for r = 1, BODY_ROWS do
+		local wdg, row = by_id['row' .. r], state.rows[top + r]
+		wdg.visible = row ~= nil
+		if row then
+			local hovered = state.hovered == wdg.id
+			if row.kind == 'header' then
+				wdg.label:text(header_text(row.group, row.open, list_w))
+				set_color(wdg, hovered and C.hover or C.header)
+			else
+				wdg.label:text(spell_text(row, list_w))
+				set_color(wdg, hovered and C.hover or C.entry)
+			end
+		end
+	end
+
+	-- Scroll bar thumb
+	local total, track_h = #state.rows, BODY_ROWS * LINE_H - 1
+	local thumb = by_id.thumb
+	thumb.visible = total > BODY_ROWS
+	if thumb.visible then
+		local h = math.max(12, math.floor(track_h * BODY_ROWS / total))
+		thumb.h = h
+		thumb.y = Y_BODY + math.floor((track_h - h) * top / max_scroll())
+		thumb.box:size(BAR_W, h)
+		local ox, oy = origin()
+		thumb.box:pos(ox + thumb.x, oy + thumb.y)
+	end
+
+	-- Detail strip: what's under the mouse
+	local detail = DIM .. 'Hover a spell or trait for details.'
+	if not M.is_blu then detail = RED .. 'Switch to BLU (main or sub) to use bluGuide.'
+	elseif state.hovered then
+		local slot = state.hovered:match('^slot(%d+)$')
+		local r = state.hovered:match('^row(%d+)$')
+		if slot and M.set[tonumber(slot)] then
+			detail = detail_for_spell(M.set[tonumber(slot)])
+		elseif r then
+			local row = state.rows[top + tonumber(r)]
+			if row and row.kind == 'spell' then detail = detail_for_spell(row.spell.id)
+			elseif row and row.group.trait then detail = detail_for_trait(row.group.trait)
+			elseif row then detail = GOLD .. row.group.title .. '\\cr' .. DIM .. '  ' .. #row.group.spells .. ' spells' end
+		end
+	end
+	by_id.detail.label:text(short(detail, 400))
+
+	for _, id in ipairs({'helpbtn', 'close'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
+
+	for _, wdg in ipairs(widgets) do
+		if is_shown(wdg) then
+			wdg.box:show(); if wdg.label then wdg.label:show() end
+		else
+			wdg.box:hide(); if wdg.label then wdg.label:hide() end
+		end
+	end
+end
+
+--------------------------------------------------------------------------------------------------
+-- Open / close
+--------------------------------------------------------------------------------------------------
+function UI.init(c) ctx = c end
+
+-- Re-read the set from the game and redraw. Rebuilds the groups if your BLU level changed.
+function UI.refresh()
+	M.refresh()
+	if M.limits.level ~= built_level then
+		pages, built_level = G.build(M.limits.level), M.limits.level
+	end
+	build_rows()
+	if state.open then render() end
+end
+
+function UI.open()
+	build()
+	state.open = true
+	UI.refresh()
+	place_widgets()
+	render()
+end
+
+function UI.close()
+	state.open, state.drag, state.pressed = false, nil, false
+	for _, wdg in ipairs(widgets) do
+		wdg.box:hide(); if wdg.label then wdg.label:hide() end
+	end
+end
+
+function UI.toggle() if state.open then UI.close() else UI.open() end end
+function UI.is_open() return state.open end
+function UI.reset_pos()
+	ctx.settings.pos.x, ctx.settings.pos.y = 120, 120
+	ctx.settings:save()
+	if state.open then place_widgets(); render() end
+end
+function UI.state() return state end                                                -- for tests
+function UI.rect(id) local w = by_id[id]; local ox, oy = origin(); return w and {ox + w.x + w.w / 2, oy + w.y + w.h / 2} end
+function UI.widget(id) return by_id[id] end                                        -- for tests
+
+--------------------------------------------------------------------------------------------------
+-- Input
+--------------------------------------------------------------------------------------------------
+local function inside_window(x, y)
+	local ox, oy = origin()
+	return x >= ox and x <= ox + W and y >= oy and y <= oy + window_h()
+end
+
+local function widget_at(x, y)
+	local ox, oy = origin()
+	for k = #widgets, 1, -1 do
+		local wdg = widgets[k]
+		if (wdg.on_click or wdg.on_right) and is_shown(wdg) and x >= ox + wdg.x and x <= ox + wdg.x + wdg.w
+			and y >= oy + wdg.y and y <= oy + wdg.y + wdg.h then
+			return wdg
+		end
+	end
+	return nil
+end
+
+function UI.mouse(kind, x, y, delta)
+	if not state.open then return false end
+
+	if kind == 0 then   -- move
+		if state.drag then
+			ctx.settings.pos.x, ctx.settings.pos.y = x - state.drag.dx, y - state.drag.dy
+			place_widgets()
+			render()
+			return true
+		end
+		local w = inside_window(x, y) and widget_at(x, y)
+		local id = w and w.id or nil
+		if id ~= state.hovered then state.hovered = id; render() end
+		return false
+	end
+
+	if kind == 1 then   -- left down
+		if not inside_window(x, y) then return false end
+		state.pressed = true
+		local ox, oy = origin()
+		if y <= oy + ROW_H and not widget_at(x, y) then state.drag = {dx = x - ox, dy = y - oy} end
+		return true
+	end
+
+	if kind == 2 then   -- left up
+		if not state.pressed then return false end
+		state.pressed = false
+		if state.drag then
+			state.drag = nil
+			ctx.settings:save()
+			return true
+		end
+		local w = widget_at(x, y)
+		if w and w.on_click then w.on_click() end
+		return true
+	end
+
+	if kind == 4 or kind == 5 then   -- right down / up
+		if not inside_window(x, y) then return false end
+		if kind == 4 then
+			local w = widget_at(x, y)
+			if w and w.on_right then w.on_right() end
+		end
+		return true
+	end
+
+	if kind == 10 then   -- wheel
+		local ox, oy = origin()
+		if inside_window(x, y) and x >= ox + X_LIST and y >= oy + Y_BODY and y < oy + Y_DETAIL then
+			set_scroll(get_scroll() + (delta > 0 and -SCROLL_STEP or SCROLL_STEP))
+			render()
+			return true
+		end
+	end
+	return false
+end
+
+return UI

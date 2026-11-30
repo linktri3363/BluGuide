@@ -52,7 +52,6 @@ return {
             { name = "White Wind", points = 4, cost = 5, id = 690 },
         },
         tiers = { [8] = 1, [16] = 2, [24] = 3 },
-        tiers = { [8] = 1, [16] = 2, [24] = 3 },
         subs = { ['WHM'] = 8, ['RUN'] = 8 },
     },
     ['Beast Killer'] = {
