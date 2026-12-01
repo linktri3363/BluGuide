@@ -191,7 +191,7 @@ local function preset_groups()
 			local label = spellinfo[id].name .. (#e.ids > 1 and (' +' .. (#e.ids - 1)) or '') .. (e.skip_if_sub and ' *' or '')
 			list[#list + 1] = {id = id, label = label, cost = spellinfo[id].cost, entry = e}
 		end
-		out[#out + 1] = {key = 'P:' .. p.name, title = p.name, preset = p, spells = list}
+		out[#out + 1] = {key = (p.user and 'Y:' or 'P:') .. p.name, title = p.name, preset = p, spells = list}
 	end
 	return out
 end
@@ -203,11 +203,18 @@ end
 
 local function build_rows()
 	local rows, open = {}, expanded_set()
+	if ctx.settings.tab == 'Presets' then rows[1] = {kind = 'save'} end
 	for _, group in ipairs(current_groups()) do
 		local list = visible_spells(group)
 		if #list > 0 or group.trait or group.preset then
 			rows[#rows + 1] = {kind = 'header', group = group, open = open[group.key] or false}
-			if open[group.key] and group.preset then rows[#rows + 1] = {kind = 'load', group = group} end
+			if open[group.key] and group.preset then
+				rows[#rows + 1] = {kind = 'load', group = group}
+				if group.preset.user then
+					rows[#rows + 1] = {kind = 'update', group = group}
+					rows[#rows + 1] = {kind = 'delete', group = group}
+				end
+			end
 			if open[group.key] then
 				for _, sp in ipairs(list) do rows[#rows + 1] = {kind = 'spell', group = group, spell = sp} end
 			end
@@ -275,6 +282,44 @@ function UI.load_preset(p)
 	render()
 end
 
+-- Save your current set as a preset called `title` (replaces your own preset with that title).
+function UI.save_preset(title, existing)
+	if not M.is_blu then ctx.msg('Switch to BLU (main or sub) first.') return end
+	title = (title or ''):match('^%s*(.-)%s*$')
+	if title == '' then ctx.msg('Usage: //bg save <title>') return end
+	local ids = {}
+	for i = 1, 20 do if M.set[i] then ids[#ids + 1] = M.set[i] end end
+	if #ids == 0 then ctx.msg('Your set is empty - nothing to save.') return end
+	if not existing then
+		for _, p in ipairs(presets) do
+			if p.user and p.name:lower() == title:lower() then existing = p break end
+		end
+	end
+	local path, err = PR.save(existing and existing.name or title, ids, existing)
+	if not path then ctx.msg('Could not save: ' .. err) return end
+	ctx.msg((existing and 'Updated' or 'Saved') .. ' preset "' .. (existing and existing.name or title) .. '" (' .. #ids .. ' spells, ' .. M.used.points .. ' points).')
+	local open = expanded_set()
+	open['Y:' .. (existing and existing.name or title)] = true
+	save_expanded(open)
+	UI.load_presets(false)
+	if ctx.settings.tab ~= 'Presets' then UI.set_tab('Presets') end
+end
+
+function UI.delete_preset(p)
+	local ok, err = PR.delete(p)
+	if not ok then ctx.msg('Could not delete: ' .. tostring(err)) return end
+	ctx.msg('Deleted preset "' .. p.name .. '".')
+	UI.load_presets(false)
+end
+
+function UI.delete_preset_named(name)
+	local needle = (name or ''):lower():match('^%s*(.-)%s*$')
+	for _, p in ipairs(presets) do
+		if p.user and p.name:lower() == needle then UI.delete_preset(p) return end
+	end
+	ctx.msg('None of your presets is called "' .. tostring(name) .. '". (Built-in presets can\'t be deleted.)')
+end
+
 function UI.load_preset_named(name)
 	local needle = (name or ''):lower()
 	for _, p in ipairs(presets) do
@@ -304,6 +349,7 @@ end
 function UI.set_tab(name)
 	for _, p in ipairs(G.PAGES) do
 		if p:lower() == (name or ''):lower() then
+			if p ~= 'Presets' then state.naming = nil end
 			ctx.settings.tab = p
 			ctx.settings:save()
 			build_rows()
@@ -366,6 +412,22 @@ local function build()
 				if not row then return end
 				if row.kind == 'header' then toggle_group(row.group)
 				elseif row.kind == 'load' then UI.load_preset(row.group.preset)
+				elseif row.kind == 'save' then
+					-- Start (or cancel) typing a title right in the window.
+					if state.naming then state.naming = nil
+					elseif M.is_blu and M.used.slots > 0 then state.naming = ''
+					else ctx.msg('Set some spells first - there\'s nothing to save.') end
+					render()
+				elseif row.kind == 'update' then UI.save_preset(row.group.preset.name, row.group.preset)
+				elseif row.kind == 'delete' then
+					local now = os.time()
+					if state.confirm_delete == row.group.preset.path and now - (state.confirm_at or 0) <= 5 then
+						state.confirm_delete = nil
+						UI.delete_preset(row.group.preset)
+					else
+						state.confirm_delete, state.confirm_at = row.group.preset.path, now
+						render()
+					end
 				else toggle_spell(row.spell.id) end
 			end,
 			on_right = function()
@@ -412,7 +474,8 @@ local function header_text(group, open, width)
 		local cost = 0
 		for _, sp in ipairs(group.spells) do cost = cost + sp.cost end
 		local loaded = M.is_blu and PR.is_loaded(group.preset, M)
-		return WHITE .. sign .. pad(group.title, width - 8) .. (loaded and GREEN or DIM) .. string.format('%2dpt', cost) ..
+		local mark = group.preset.user and (GOLD .. '* ' .. WHITE) or ''
+		return WHITE .. sign .. mark .. pad(group.title, width - 8 - (group.preset.user and 2 or 0)) .. (loaded and GREEN or DIM) .. string.format('%2dpt', cost) ..
 			(loaded and ' ok' or '   ') .. '\\cr'
 	end
 	local inset = 0
@@ -514,6 +577,22 @@ render = function()
 			elseif row.kind == 'load' then
 				wdg.label:text(GOLD .. '  > Load this preset\\cr')
 				set_color(wdg, hovered and C.hover or C.entry)
+			elseif row.kind == 'save' then
+				if state.naming then
+					local shown = state.naming:sub(-(list_w - 9))
+					wdg.label:text(DIM .. 'Title: ' .. WHITE .. shown .. GOLD .. '_\\cr')
+					set_color(wdg, C.active)
+				else
+					wdg.label:text(GREEN .. '+ Save current set as a preset\\cr')
+					set_color(wdg, hovered and C.hover or C.header)
+				end
+			elseif row.kind == 'update' then
+				wdg.label:text(GOLD .. '  > Update with current set\\cr')
+				set_color(wdg, hovered and C.hover or C.entry)
+			elseif row.kind == 'delete' then
+				local armed = state.confirm_delete == row.group.preset.path and os.time() - (state.confirm_at or 0) <= 5
+				wdg.label:text(RED .. (armed and '  > Click again to delete' or '  > Delete this preset') .. '\\cr')
+				set_color(wdg, hovered and C.hover or C.entry)
 			else
 				wdg.label:text(spell_text(row, list_w))
 				set_color(wdg, hovered and C.hover or C.entry)
@@ -544,16 +623,27 @@ render = function()
 			detail = detail_for_spell(M.set[tonumber(slot)])
 		elseif r then
 			local row = state.rows[top + tonumber(r)]
-			if row and row.kind == 'load' then detail = detail_for_load(row.group.preset)
+			if row and row.kind == 'save' then
+				detail = GOLD .. 'Save your current set' .. '\\cr' .. DIM .. '  (' .. M.used.slots .. ' spells, ' .. M.used.points ..
+					' points). Click, type a title, then Enter to save or Esc to cancel.'
+			elseif row and row.kind == 'update' then
+				detail = DIM .. 'Replace "' .. row.group.preset.name .. '" with your current set (' .. M.used.slots .. ' spells, ' .. M.used.points .. ' points).'
+			elseif row and row.kind == 'delete' then
+				detail = DIM .. 'Delete your preset "' .. row.group.preset.name .. '". Click twice. Its file is ' .. row.group.preset.file .. ' in data/presets.'
+			elseif row and row.kind == 'load' then detail = detail_for_load(row.group.preset)
 			elseif row and row.kind == 'spell' and row.spell.entry and #row.spell.entry.ids > 1 then
 				detail = detail_for_spell(row.spell.id) .. '\n' .. DIM .. 'Choices: ' .. table.concat(row.spell.entry.names, ', ')
 			elseif row and row.kind == 'spell' then detail = detail_for_spell(row.spell.id)
 			elseif row and row.group.preset then
 				local p = row.group.preset
-				detail = GOLD .. p.name .. '\\cr' .. DIM .. (p.points_note and ('  needs ' .. p.points_note) or '') .. '\n' .. p.description
+				detail = GOLD .. p.name .. '\\cr' .. DIM .. (p.user and '  (yours)' or '') .. (p.points_note and ('  needs ' .. p.points_note) or '') .. '\n' .. p.description
 			elseif row and row.group.trait then detail = detail_for_trait(row.group.trait)
 			elseif row then detail = GOLD .. row.group.title .. '\\cr' .. DIM .. '  ' .. #row.group.spells .. ' spells' end
 		end
+	end
+	if state.naming then
+		detail = GOLD .. 'Type a title' .. '\\cr' .. DIM .. '  then press ' .. WHITE .. 'Enter' .. DIM .. ' to save or ' .. WHITE .. 'Esc' .. DIM ..
+			' to cancel. Using your own preset\'s title replaces it.'
 	end
 	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 2))
 
@@ -594,7 +684,7 @@ function UI.open()
 end
 
 function UI.close()
-	state.open, state.drag, state.pressed = false, nil, false
+	state.open, state.drag, state.pressed, state.naming = false, nil, false, nil
 	for _, wdg in ipairs(widgets) do
 		wdg.box:hide(); if wdg.label then wdg.label:hide() end
 	end
@@ -607,6 +697,45 @@ function UI.reset_pos()
 	ctx.settings:save()
 	if state.open then place_widgets(); render() end
 end
+--------------------------------------------------------------------------------------------------
+-- Typing a preset title. While the title box is open, keys go to it instead of the game.
+--------------------------------------------------------------------------------------------------
+local KEYS = {
+	[2] = {'1', '!'}, [3] = {'2', '@'}, [4] = {'3', '#'}, [5] = {'4', '$'}, [6] = {'5', '%'}, [7] = {'6', '^'},
+	[8] = {'7', '&'}, [9] = {'8', '*'}, [10] = {'9', '('}, [11] = {'0', ')'}, [12] = {'-', '_'}, [13] = {'=', '+'},
+	[26] = {'[', '{'}, [27] = {']', '}'}, [39] = {';', ':'}, [40] = {"'", '"'}, [41] = {'`', '~'},
+	[51] = {',', '<'}, [52] = {'.', '>'}, [53] = {'/', '?'}, [57] = {' ', ' '},
+	[71] = {'7', '7'}, [72] = {'8', '8'}, [73] = {'9', '9'}, [75] = {'4', '4'}, [76] = {'5', '5'}, [77] = {'6', '6'},
+	[79] = {'1', '1'}, [80] = {'2', '2'}, [81] = {'3', '3'}, [82] = {'0', '0'},
+}
+for dik, ch in pairs({[16] = 'q', [17] = 'w', [18] = 'e', [19] = 'r', [20] = 't', [21] = 'y', [22] = 'u', [23] = 'i',
+	[24] = 'o', [25] = 'p', [30] = 'a', [31] = 's', [32] = 'd', [33] = 'f', [34] = 'g', [35] = 'h', [36] = 'j', [37] = 'k',
+	[38] = 'l', [44] = 'z', [45] = 'x', [46] = 'c', [47] = 'v', [48] = 'b', [49] = 'n', [50] = 'm'}) do
+	KEYS[dik] = {ch, ch:upper()}
+end
+
+-- Returns true to keep the key from the game.
+function UI.keyboard(dik, down)
+	if dik == 42 or dik == 54 then state.shift = down end
+	if not state.naming or not state.open then return false end
+	if not down then return true end
+	if dik == 1 then                                  -- Esc
+		state.naming = nil
+	elseif dik == 28 or dik == 156 then               -- Enter
+		local title = state.naming
+		state.naming = nil
+		if title:match('%S') then UI.save_preset(title) end
+	elseif dik == 14 then                             -- Backspace
+		state.naming = state.naming:sub(1, -2)
+	elseif KEYS[dik] and #state.naming < 40 then
+		state.naming = state.naming .. KEYS[dik][state.shift and 2 or 1]
+	elseif dik ~= 42 and dik ~= 54 then
+		return true
+	end
+	render()
+	return true
+end
+
 function UI.state() return state end                                                -- for tests
 function UI.rect(id) local w = by_id[id]; local ox, oy = origin(); return w and {ox + w.x + w.w / 2, oy + w.y + w.h / 2} end
 function UI.widget(id) return by_id[id] end                                        -- for tests

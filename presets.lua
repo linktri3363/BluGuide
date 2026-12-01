@@ -74,22 +74,76 @@ local function compile(file, src)
 	return p
 end
 
--- All presets in <addon>/presets/, sorted by file name. Returns list, errors.
-function P.load_all()
-	local dir = windower.addon_path .. 'presets/'
-	local list, errors = {}, {}
+local function load_dir(dir, user, list, errors)
 	local ok, files = pcall(windower.get_dir, dir)
-	if not ok or type(files) ~= 'table' then return list, errors end
+	if not ok or type(files) ~= 'table' then return end
 	table.sort(files)
 	for _, file in ipairs(files) do
 		if file:lower():match('%.lua$') then
 			local src = read(dir .. file)
 			local p, err = src and compile(file, src)
-			if p then list[#list + 1] = p
+			if p then
+				p.user, p.path = user, dir .. file
+				list[#list + 1] = p
 			else errors[#errors + 1] = file .. ': ' .. tostring(err or 'could not read') end
 		end
 	end
+end
+
+-- Your saved presets (data/presets/, sorted by file name) first, then the built-in ones (presets/).
+-- Returns list, errors.
+function P.load_all()
+	local list, errors = {}, {}
+	load_dir(P.user_dir(), true, list, errors)
+	load_dir(windower.addon_path .. 'presets/', false, list, errors)
 	return list, errors
+end
+
+--------------------------------------------------------------------------------------------------
+-- Your own presets: saved from your current set into data/presets/ (git ignores that folder).
+--------------------------------------------------------------------------------------------------
+function P.user_dir() return windower.addon_path .. 'data/presets/' end
+
+local function lua_string(s) return "'" .. s:gsub('\\', '\\\\'):gsub("'", "\\'"):gsub('\n', ' ') .. "'" end
+
+-- File name for a title: lowercase letters, digits and dashes.
+local function file_for(title)
+	local base = title:lower():gsub('[^%w]+', '-'):gsub('^%-+', ''):gsub('%-+$', '')
+	if base == '' then base = 'preset' end
+	return base:sub(1, 40) .. '.lua'
+end
+
+-- Save `ids` (spell ids, in slot order) as a preset called `title`. Replaces your preset with the
+-- same title. Returns the file path, or nil and an error.
+function P.save(title, ids, existing)
+	title = title:match('^%s*(.-)%s*$')
+	if title == '' then return nil, 'give it a title' end
+	if #title > 40 then return nil, 'keep the title under 40 characters' end
+	windower.create_dir(windower.addon_path .. 'data')
+	windower.create_dir(P.user_dir())
+	local path = existing and existing.path or (P.user_dir() .. file_for(title))
+	local lines = {
+		'-- Saved by bluGuide on ' .. os.date('%Y-%m-%d') .. '. Edit or delete it like any preset.',
+		'return {',
+		'\tname = ' .. lua_string(title) .. ',',
+		'\tdescription = ' .. lua_string('Your preset, saved ' .. os.date('%Y-%m-%d') .. '.') .. ',',
+		'\tspells = {',
+	}
+	for _, id in ipairs(ids) do lines[#lines + 1] = '\t\t' .. lua_string(spellinfo[id].name) .. ',' end
+	lines[#lines + 1] = '\t},'
+	lines[#lines + 1] = '}'
+	local f, err = io.open(path, 'w')
+	if not f then return nil, 'could not write ' .. path .. ': ' .. tostring(err) end
+	f:write(table.concat(lines, '\n') .. '\n')
+	f:close()
+	return path
+end
+
+function P.delete(preset)
+	if not preset.user then return nil, 'built-in presets can\'t be deleted here' end
+	local ok, err = os.remove(preset.path)
+	if not ok then return nil, tostring(err) end
+	return true
 end
 
 -- The spell an entry uses for you right now: the first choice you've learned and can set.

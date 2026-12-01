@@ -57,6 +57,8 @@ local function cmd_help()
 	msg('  tab <name>           Traits, Utility, Damage, Procs or Presets')
 	msg('  presets              list presets (reloads the presets folder)')
 	msg('  preset <name>        load a preset')
+	msg('  save <title>         save your current set as a preset')
+	msg('  delete <title>       delete one of your presets')
 	msg('  expand | collapse    open or close every group on the current page')
 	msg('  learned              show only spells you\'ve learned (toggle)')
 	msg('  auto                 open automatically when you change to BLU (toggle)')
@@ -76,6 +78,10 @@ windower.register_event('addon command', function(cmd, ...)
 	elseif cmd == 'tab' then
 		if not ui.set_tab(args[1]) then msg('Tabs: Traits, Utility, Damage, Procs, Presets.') end
 	elseif cmd == 'presets' then ui.load_presets(true)
+	elseif cmd == 'save' then
+		if not M.busy() then M.refresh() end
+		ui.save_preset(table.concat(args, ' '))
+	elseif cmd == 'delete' then ui.delete_preset_named(table.concat(args, ' '))
 	elseif cmd == 'preset' then
 		if not M.busy() then M.refresh() end
 		ui.load_preset_named(table.concat(args, ' '))
@@ -92,6 +98,11 @@ windower.register_event('addon command', function(cmd, ...)
 	elseif cmd == 'reset' then ui.reset_pos()
 	elseif cmd == 'help' and args[1] and args[1]:lower() == 'toggle' then ui.toggle_help()
 	else cmd_help() end
+end)
+
+windower.register_event('keyboard', function(dik, down, flags, blocked)
+	if blocked or not settings then return end
+	return ui.keyboard(dik, down)
 end)
 
 windower.register_event('mouse', function(kind, x, y, delta, blocked)

@@ -42,6 +42,8 @@ Clone this repo into `Windower\addons\bluguide`.
 | `tab <name>` | Traits, Utility, Damage, Procs or Presets |
 | `presets` | List presets (reloads the `presets` folder) |
 | `preset <name>` | Load a preset |
+| `save <title>` | Save your current set as a preset |
+| `delete <title>` | Delete one of your presets |
 | `expand` / `collapse` | Open or close every group on the current page |
 | `learned` | Show only spells you've learned (toggle) |
 | `auto` | Open automatically when you change to BLU (toggle, on by default) |
@@ -63,7 +65,16 @@ Loading a preset:
 **Advanced DD** costs 75 points at today's spell costs, more than the 70 the guide lists. With 70 points it
 loads everything except its last two spells (Diffusion Ray and the flexible pick).
 
-Make your own by copying a file in `presets/`. See [presets/README.md](presets/README.md).
+### Your own presets
+Set the spells you want, open the **Presets** tab and click **+ Save current set as a preset** at the top.
+Type a title right in the window and press **Enter** (Esc cancels; while the title box is open your keys go
+to it, not the game). Or type `//bg save <title>`.
+
+Your presets are listed first, marked with a gold `*`. Open one to **Load** it, **Update** it with your
+current set, or **Delete** it (click twice). Saving with the title of one of your presets replaces it.
+They're stored in `data/presets/`, which updates never touch.
+
+You can also write presets by hand. See [presets/README.md](presets/README.md).
 
 Settings (position, font, size, tab, open groups) are saved in `data/settings.xml`.
 
