@@ -157,17 +157,18 @@ end
 --------------------------------------------------------------------------------------------------
 -- Groups and rows
 --------------------------------------------------------------------------------------------------
-local function expanded_set()
+-- Groups start open. The settings remember only the ones you've closed.
+local function closed_set()
 	local t = {}
-	for key in (ctx.settings.expanded or ''):gmatch('[^|]+') do t[key] = true end
+	for key in (ctx.settings.collapsed or ''):gmatch('[^|]+') do t[key] = true end
 	return t
 end
 
-local function save_expanded(t)
+local function save_closed(t)
 	local keys = {}
 	for k in pairs(t) do keys[#keys + 1] = k end
 	table.sort(keys)
-	ctx.settings.expanded = table.concat(keys, '|')
+	ctx.settings.collapsed = table.concat(keys, '|')
 	ctx.settings:save()
 end
 
@@ -202,20 +203,21 @@ local function current_groups()
 end
 
 local function build_rows()
-	local rows, open = {}, expanded_set()
+	local rows, closed = {}, closed_set()
 	if ctx.settings.tab == 'Presets' then rows[1] = {kind = 'save'} end
 	for _, group in ipairs(current_groups()) do
 		local list = visible_spells(group)
+		local is_open = not closed[group.key]
 		if #list > 0 or group.trait or group.preset then
-			rows[#rows + 1] = {kind = 'header', group = group, open = open[group.key] or false}
-			if open[group.key] and group.preset then
+			rows[#rows + 1] = {kind = 'header', group = group, open = is_open}
+			if is_open and group.preset then
 				rows[#rows + 1] = {kind = 'load', group = group}
 				if group.preset.user then
 					rows[#rows + 1] = {kind = 'update', group = group}
 					rows[#rows + 1] = {kind = 'delete', group = group}
 				end
 			end
-			if open[group.key] then
+			if is_open then
 				for _, sp in ipairs(list) do rows[#rows + 1] = {kind = 'spell', group = group, spell = sp} end
 			end
 		end
@@ -233,23 +235,24 @@ local function set_scroll(v) state.scroll[ctx.settings.tab] = math.max(0, math.m
 local render, detail_for_load
 
 local function toggle_group(group)
-	local open = expanded_set()
-	open[group.key] = not open[group.key] or nil
-	save_expanded(open)
+	local closed = closed_set()
+	closed[group.key] = not closed[group.key] or nil
+	save_closed(closed)
 	build_rows()
 	render()
 end
 
--- Open or close every group on the current page (closes if any are open).
+-- Open or close every group on the current page. With no argument: closes them if any are open.
 function UI.set_all(want_open)
-	local open = expanded_set()
+	local closed = closed_set()
 	local groups = current_groups()
 	if want_open == nil then
 		want_open = true
-		for _, g in ipairs(groups) do if open[g.key] then want_open = false break end end
+		for _, g in ipairs(groups) do if not closed[g.key] then want_open = false break end end
 	end
-	for _, g in ipairs(groups) do open[g.key] = want_open or nil end
-	save_expanded(open)
+	for _, g in ipairs(groups) do closed[g.key] = (not want_open) or nil end
+	save_closed(closed)
+	set_scroll(0)
 	build_rows()
 	render()
 end
@@ -298,9 +301,9 @@ function UI.save_preset(title, existing)
 	local path, err = PR.save(existing and existing.name or title, ids, existing)
 	if not path then ctx.msg('Could not save: ' .. err) return end
 	ctx.msg((existing and 'Updated' or 'Saved') .. ' preset "' .. (existing and existing.name or title) .. '" (' .. #ids .. ' spells, ' .. M.used.points .. ' points).')
-	local open = expanded_set()
-	open['Y:' .. (existing and existing.name or title)] = true
-	save_expanded(open)
+	local closed = closed_set()
+	closed['Y:' .. (existing and existing.name or title)] = nil
+	save_closed(closed)
 	UI.load_presets(false)
 	if ctx.settings.tab ~= 'Presets' then UI.set_tab('Presets') end
 end
@@ -383,6 +386,8 @@ local function build()
 	built = true
 	add('bg', 0, 0, W, 10, {color = C.window, label = false})
 	add('title', 0, Y_TITLE, W, ROW_H, {color = C.bar})
+	add('openall', W - 56 - 100 - 4 - 52 - 4 - 52, Y_TITLE + 2, 52, ROW_H - 4, {text = '+ All', text_dy = 1, on_click = function() UI.set_all(true) end})
+	add('closeall', W - 56 - 100 - 4 - 52, Y_TITLE + 2, 52, ROW_H - 4, {text = '- All', text_dy = 1, on_click = function() UI.set_all(false) end})
 	add('helpbtn', W - 52, Y_TITLE + 2, 22, ROW_H - 4, {text = '?', text_dy = 1, on_click = UI.toggle_help})
 	add('close', W - 26, Y_TITLE + 2, 22, ROW_H - 4, {text = 'X', text_dy = 1, on_click = function() UI.close() end})
 
@@ -647,7 +652,7 @@ render = function()
 	end
 	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 2))
 
-	for _, id in ipairs({'helpbtn', 'close'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
+	for _, id in ipairs({'helpbtn', 'close', 'openall', 'closeall'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
 
 	for _, wdg in ipairs(widgets) do
 		if is_shown(wdg) then

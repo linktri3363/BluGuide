@@ -25,8 +25,8 @@ Clone this repo into `Windower\addons\bluguide`.
   - **Damage:** spells by skillchain property and by nuke element.
   - **Procs:** Voidwatch elements and Abyssea.
   - **Presets:** ready-made spell sets. Open one to see its spells, then click **> Load this preset**.
-- **Click a header** to open or close it. **Right-click a header** to open or close every group on that page.
-  Groups start closed, and the ones you open stay open next time.
+- **Click a header** to open or close it. **[+ All]** / **[- All]** in the title bar (or right-click any
+  header) open or close every group on the tab. Groups start open; the ones you close stay closed next time.
 - **Click a spell** to add it to your set or remove it. Green = in your set, white = you can add it,
   red = not enough slots or points, grey = not learned.
 - **Hover** anything for details at the bottom: level, cost, element, skillchain, effects, or a trait's

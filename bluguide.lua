@@ -20,7 +20,7 @@ local defaults = {
 	learned_only = false,         -- hide spells you haven't learned
 	auto_show = true,             -- open the window when you change to BLU main or sub
 	tab = 'Traits',
-	expanded = '',                -- groups you've opened (kept between sessions)
+	collapsed = '',               -- groups you've closed (everything else starts open)
 }
 
 local settings
