@@ -51,7 +51,7 @@ Clone this repo into `Windower\addons\bluguide`.
 | `reset` | Move the window back to the top-left |
 | `columns <1-4>` | List columns side by side (default 4) |
 | `rows <20-60>` | Rows per column (default 35) |
-| `opacity <0.2-1>` | Window background opacity (default 0.8; text stays solid) |
+| `opacity <0.2-1>` | Window background opacity (default 0.7; text stays solid) |
 | `help toggle` | Turn the on-screen help on or off |
 
 ## Presets

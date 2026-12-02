@@ -39,11 +39,11 @@ local function layout(settings)
 	W = X_LIST + LIST_W + PAD
 	Y_DETAIL = Y_BODY + BODY_ROWS * LINE_H + GAP
 	Y_HELP = Y_DETAIL + DETAIL_H + GAP
-	OPACITY = math.max(0.2, math.min(1, tonumber(settings.opacity) or 0.8))
+	OPACITY = math.max(0.2, math.min(1, tonumber(settings.opacity) or 0.7))
 end
 
--- Box opacity (0.2-1, default 0.8). Text stays fully opaque.
-local function alpha(a) return math.floor(a * (OPACITY or 0.8) + 0.5) end
+-- Box opacity (0.2-1, default 0.7). Text stays fully opaque.
+local function alpha(a) return math.floor(a * (OPACITY or 0.7) + 0.5) end
 
 local C = {
 	window = {225, 16, 20, 28},

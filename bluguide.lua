@@ -23,7 +23,8 @@ local defaults = {
 	columns = 4,                  -- list columns side by side (1-4)
 	rows = 35,                    -- rows per column (20-60)
 	layout2 = false,              -- set once the 4 x 35 layout has been applied
-	opacity = 0.8,                -- window background opacity (0.2-1; text stays solid)
+	opacity = 0.7,                -- window background opacity (0.2-1; text stays solid)
+	opacity2 = false,             -- set once the 0.7 default has been applied
 	collapsed = 'none',           -- groups you've closed (everything else starts open)
 }
 
@@ -48,6 +49,12 @@ local function on_ready(first_load)
 	if not settings.layout2 then
 		if settings.columns == 3 and settings.rows == 32 then settings.columns, settings.rows = 4, 35 end
 		settings.layout2 = true
+		settings:save()
+	end
+	-- Same for the old 0.8 opacity default -> 0.7.
+	if not settings.opacity2 then
+		if settings.opacity == 0.8 then settings.opacity = 0.7 end
+		settings.opacity2 = true
 		settings:save()
 	end
 	-- Older versions saved 'expanded' as text; an empty one reads back as a table and the mismatch
@@ -82,7 +89,7 @@ local function cmd_help()
 	msg('  reset                move the window back to the top-left')
 	msg('  columns <1-4>        list columns side by side (default 4)')
 	msg('  rows <20-60>         rows per column (default 35)')
-	msg('  opacity <0.2-1>      window opacity (default 0.8)')
+	msg('  opacity <0.2-1>      window opacity (default 0.7)')
 	msg('  help toggle          turn on-screen help on/off')
 end
 
