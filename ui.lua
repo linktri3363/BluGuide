@@ -63,6 +63,7 @@ local C = {
 local WHITE, DIM, GOLD = '\\cs(235,235,235)', '\\cs(150,160,180)', '\\cs(255,210,110)'
 local GREEN, RED, GREY = '\\cs(110,255,110)', '\\cs(255,110,110)', '\\cs(120,124,132)'
 local GREY_TIER = '\\cs(110,116,128)'
+local FADED = '\\cs(78,98,138)'    -- spells that won't fit right now: muted blue, easy to skip over
 local HEAD = '\\cs(120,195,255)'   -- group headers: bold sky blue, so categories stand out from spells
 
 -- Spell colors in your set, by element.
@@ -499,7 +500,7 @@ end
 local function spell_color(id)
 	if M.in_set(id) then return GREEN end
 	if not M.is_learned(id) then return GREY end
-	if M.blocked(id) then return RED end
+	if M.blocked(id) then return FADED end
 	return WHITE
 end
 

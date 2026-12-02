@@ -31,7 +31,7 @@ Clone this repo into `Windower\addons\bluguide`.
 - **Click a header** to open or close it. **[+ All]** / **[- All]** in the title bar (or right-click any
   header) open or close every group on the tab. Groups start open; the ones you close stay closed next time.
 - **Click a spell** to add it to your set or remove it. Green = in your set, white = you can add it,
-  red = not enough slots or points, grey = not learned.
+  dim blue = not enough slots or points right now, grey = not learned.
 - **Hover** anything for details at the bottom: level, cost, element, skillchain, effects, or a trait's
   points, gifts and next tier.
 - **Scroll** the list. Drag the title bar to move the window. **[Learned]** (title bar) hides spells you haven't learned.
