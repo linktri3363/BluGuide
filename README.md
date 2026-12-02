@@ -19,6 +19,9 @@ Clone this repo into `Windower\addons\bluguide`.
 
 ## Using it
 - **Left:** your current set, with slots and points used. Click a spell to remove it.
+  Under it, **Job traits** lists the traits the set gives you: strength (the highest tier reached) and
+  the trait points behind it, or "sub" if it comes from your subjob. Hover for details; click to jump to it
+  on the Traits tab.
 - **Right:** four tabs.
   - **Traits:** every trait you can reach, with your trait points and its tiers (green = you have it).
   - **Utility:** spells by effect (Haste, Refresh, Slow, Stun...).

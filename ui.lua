@@ -420,6 +420,27 @@ local function build()
 			end})
 	end
 
+	-- Under the set: the job traits it gives you (header + one line per trait).
+	local TRAIT_Y = Y_BODY + 20 * LINE_H + 6
+	add('traithead', PAD, TRAIT_Y, SET_W, LINE_H - 1, {color = C.header, text_dy = 1})
+	state.trait_lines = math.max(0, BODY_ROWS - 21)
+	for k = 1, state.trait_lines do
+		add('trait' .. k, PAD, TRAIT_Y + k * LINE_H, SET_W, LINE_H - 1, {color = C.slot, text_dy = 1, kind = 'trait', data = k,
+			on_click = function()
+				-- Jump to the Traits tab with that trait open.
+				local tr = state.trait_rows and state.trait_rows[k]
+				if not tr then return end
+				local closed = closed_set()
+				closed['T:' .. tr.trait.name] = nil
+				save_closed(closed)
+				UI.set_tab('Traits')
+				for i, row in ipairs(state.rows) do
+					if row.kind == 'header' and row.group.trait == tr.trait then set_scroll(i - 1) break end
+				end
+				render()
+			end})
+	end
+
 	-- Right: tabs, learned filter, rows, scroll bar
 	local tx = X_LIST
 	for k, tab in ipairs(G.PAGES) do
@@ -594,6 +615,41 @@ render = function()
 		end
 	end
 
+	-- Job traits from the set: strength = highest tier reached; "sub" = it comes from your subjob.
+	local SHORT_TRAIT = {
+		['Double/Triple Attack'] = 'Double/Triple Atk', ['Critical Attack Bonus'] = 'Crit. Attack Bonus',
+		['Magic Accuracy Bonus'] = 'Magic Acc. Bonus', ['Magic Attack Bonus'] = 'Magic Atk. Bonus',
+		['Magic Defense Bonus'] = 'Magic Def. Bonus', ['Magic Evasion Bonus'] = 'Magic Eva. Bonus',
+	}
+	local active = {}
+	for _, g in ipairs(pages and pages.Traits or {}) do
+		local tiers, pts = M.trait_tiers(g.trait)
+		local best
+		for _, t in ipairs(tiers) do if t.lit then best = t.value end end
+		if best ~= nil then active[#active + 1] = {trait = g.trait, value = tostring(best), pts = pts} end
+	end
+	state.trait_rows = active
+	by_id.traithead.label:text(HEAD .. 'Job traits' .. DIM .. string.format('%' .. (set_w - 10) .. 's', #active .. ' active') .. '\\cr')
+	by_id.traithead.label:bold(true)
+	set_color(by_id.traithead, C.header)
+	local lines = state.trait_lines
+	for k = 1, lines do
+		local wdg, tr = by_id['trait' .. k], active[k]
+		if k == lines and #active > lines then
+			wdg.label:text(DIM .. '  +' .. (#active - lines + 1) .. ' more on the Traits tab\\cr')
+			state.trait_rows[k] = nil
+			set_color(wdg, C.slot)
+		elseif tr then
+			local tail = (tr.pts > 0 and (GOLD .. string.format('%2dpt', tr.pts)) or (DIM .. ' sub'))
+			local name = SHORT_TRAIT[tr.trait.name] or tr.trait.name
+			wdg.label:text(WHITE .. pad(name, set_w - 9) .. GREEN .. string.format('%4s ', short(tr.value, 4)) .. tail .. '\\cr')
+			set_color(wdg, state.hovered == wdg.id and C.hover or C.slot)
+		else
+			wdg.label:text(k == 1 and (DIM .. '  (none yet)\\cr') or '')
+			set_color(wdg, C.slot)
+		end
+	end
+
 	for k, tab in ipairs(G.PAGES) do
 		local wdg = by_id['tab' .. k]
 		set_color(wdg, tab == ctx.settings.tab and C.active or (state.hovered == wdg.id and C.hover or C.button))
@@ -655,6 +711,10 @@ render = function()
 	if not M.is_blu then detail = RED .. 'Switch to BLU (main or sub) to use bluGuide.'
 	elseif state.hovered then
 		local slot = state.hovered:match('^slot(%d+)$')
+		local tk = state.hovered:match('^trait(%d+)$')
+		if tk and state.trait_rows and state.trait_rows[tonumber(tk)] then
+			detail = detail_for_trait(state.trait_rows[tonumber(tk)].trait) .. '\n' .. DIM .. 'Click to see it on the Traits tab.'
+		end
 		local r = state.hovered:match('^row(%d+)$')
 		if slot and M.set[tonumber(slot)] then
 			detail = detail_for_spell(M.set[tonumber(slot)])
