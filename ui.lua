@@ -63,6 +63,7 @@ local C = {
 local WHITE, DIM, GOLD = '\\cs(235,235,235)', '\\cs(150,160,180)', '\\cs(255,210,110)'
 local GREEN, RED, GREY = '\\cs(110,255,110)', '\\cs(255,110,110)', '\\cs(120,124,132)'
 local GREY_TIER = '\\cs(110,116,128)'
+local HEAD = '\\cs(120,195,255)'   -- group headers: bold sky blue, so categories stand out from spells
 
 -- Spell colors in your set, by element.
 local ELEMENT_COLOR = {
@@ -502,20 +503,20 @@ local function header_text(group, open, width)
 		end
 		if dropped then parts[#parts] = parts[#parts] .. GREY_TIER .. '+' end
 		local name_w = math.max(8, width - 2 - 5 - len)
-		return WHITE .. sign .. pad(group.title, name_w) .. (pts > 0 and GOLD or DIM) .. string.format('%2dpt ', pts) ..
+		return HEAD .. sign .. pad(group.title, name_w) .. (pts > 0 and GOLD or DIM) .. string.format('%2dpt ', pts) ..
 			table.concat(parts, ' ') .. '\\cr'
 	end
 	if group.preset then
 		local cost = 0
 		for _, sp in ipairs(group.spells) do cost = cost + sp.cost end
 		local loaded = M.is_blu and PR.is_loaded(group.preset, M)
-		local mark = group.preset.user and (GOLD .. '* ' .. WHITE) or ''
-		return WHITE .. sign .. mark .. pad(group.title, width - 8 - (group.preset.user and 2 or 0)) .. (loaded and GREEN or DIM) .. string.format('%2dpt', cost) ..
+		local mark = group.preset.user and (GOLD .. '* ' .. HEAD) or ''
+		return HEAD .. sign .. mark .. pad(group.title, width - 8 - (group.preset.user and 2 or 0)) .. (loaded and GREEN or DIM) .. string.format('%2dpt', cost) ..
 			(loaded and ' ok' or '   ') .. '\\cr'
 	end
 	local inset = 0
 	for _, sp in ipairs(group.spells) do if M.in_set(sp.id) then inset = inset + 1 end end
-	return WHITE .. sign .. pad(group.title, width - 8) .. (inset > 0 and GOLD or DIM) .. string.format('%2d/%-2d', inset, #group.spells) .. '\\cr'
+	return HEAD .. sign .. pad(group.title, width - 8) .. (inset > 0 and GOLD or DIM) .. string.format('%2d/%-2d', inset, #group.spells) .. '\\cr'
 end
 
 local function spell_text(row, width)
@@ -605,6 +606,7 @@ render = function()
 		local wdg, row = by_id['row' .. r], state.rows[top + r]
 		wdg.visible = row ~= nil
 		if row then
+			wdg.label:bold(row.kind == 'header')
 			local hovered = state.hovered == wdg.id
 			if row.kind == 'header' then
 				wdg.label:text(header_text(row.group, row.open, list_w))
