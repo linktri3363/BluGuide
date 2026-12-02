@@ -158,9 +158,12 @@ end
 -- Groups and rows
 --------------------------------------------------------------------------------------------------
 -- Groups start open. The settings remember only the ones you've closed.
+-- Stored as "key|key|..." or "none". (An empty string can't be used: Windower's settings file reads an
+-- empty value back as a table, which then clashes with other characters' values.)
 local function closed_set()
-	local t = {}
-	for key in (ctx.settings.collapsed or ''):gmatch('[^|]+') do t[key] = true end
+	local t, raw = {}, ctx.settings.collapsed
+	if type(raw) ~= 'string' then return t end
+	for key in raw:gmatch('[^|]+') do if key ~= 'none' then t[key] = true end end
 	return t
 end
 
@@ -168,7 +171,7 @@ local function save_closed(t)
 	local keys = {}
 	for k in pairs(t) do keys[#keys + 1] = k end
 	table.sort(keys)
-	ctx.settings.collapsed = table.concat(keys, '|')
+	ctx.settings.collapsed = #keys > 0 and table.concat(keys, '|') or 'none'
 	ctx.settings:save()
 end
 

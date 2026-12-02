@@ -20,7 +20,7 @@ local defaults = {
 	learned_only = false,         -- hide spells you haven't learned
 	auto_show = true,             -- open the window when you change to BLU main or sub
 	tab = 'Traits',
-	collapsed = '',               -- groups you've closed (everything else starts open)
+	collapsed = 'none',           -- groups you've closed (everything else starts open)
 }
 
 local settings
@@ -40,6 +40,12 @@ end
 
 local function on_ready(first_load)
 	settings = config.load(defaults)
+	-- Older versions saved 'expanded' as text; an empty one reads back as a table and the mismatch
+	-- makes Windower print "Mismatched setting types" warnings. Make it a table everywhere.
+	if settings.expanded ~= nil and type(settings.expanded) ~= 'table' then
+		settings.expanded = T{}
+		settings:save()
+	end
 	ui.init({
 		settings = settings,
 		msg = msg,
