@@ -19,17 +19,31 @@ local UI = {}
 local PAD, GAP = 8, 4
 local ROW_H = 22                 -- title bar, tabs, detail strip
 local LINE_H = 16                -- list rows
-local SET_W, LIST_W = 214, 336
+local SET_W = 214
+local COL_W = 336                -- one list column
 local BAR_W = 6                  -- scroll bar
-local BODY_ROWS = 24
-local W = PAD + SET_W + PAD + LIST_W + PAD
-local X_LIST = PAD + SET_W + PAD
 local Y_TITLE, Y_TABS, Y_BODY = 0, 26, 52
-local Y_DETAIL = Y_BODY + BODY_ROWS * LINE_H + GAP
 local DETAIL_H = 36             -- two lines
-local Y_HELP = Y_DETAIL + DETAIL_H + GAP
 local HELP_H = 70
 local SCROLL_STEP = 3
+
+-- Sized from settings (columns, rows) by layout().
+local COLS, BODY_ROWS, VISIBLE, LIST_W, W, X_LIST, Y_DETAIL, Y_HELP, OPACITY
+
+local function layout(settings)
+	COLS = math.max(1, math.min(4, math.floor(tonumber(settings.columns) or 3)))
+	BODY_ROWS = math.max(20, math.min(60, math.floor(tonumber(settings.rows) or 32)))
+	VISIBLE = COLS * BODY_ROWS
+	LIST_W = COLS * COL_W + (COLS - 1) * GAP + GAP + BAR_W
+	X_LIST = PAD + SET_W + PAD
+	W = X_LIST + LIST_W + PAD
+	Y_DETAIL = Y_BODY + BODY_ROWS * LINE_H + GAP
+	Y_HELP = Y_DETAIL + DETAIL_H + GAP
+	OPACITY = math.max(0.2, math.min(1, tonumber(settings.opacity) or 0.8))
+end
+
+-- Box opacity (0.2-1, default 0.8). Text stays fully opaque.
+local function alpha(a) return math.floor(a * (OPACITY or 0.8) + 0.5) end
 
 local C = {
 	window = {225, 16, 20, 28},
@@ -84,7 +98,7 @@ local function add(id, x, y, w, h, opts)
 	local wdg = {id = id, x = x, y = y, w = w, h = h, color = opts.color or C.button, on_click = opts.on_click,
 		on_right = opts.on_right, visible = opts.visible, text_dy = opts.text_dy or 3, kind = opts.kind, data = opts.data}
 	wdg.box = images.new({pos = {x = ox + x, y = oy + y}, size = {width = w, height = h}, draggable = false,
-		color = {alpha = wdg.color[1], red = wdg.color[2], green = wdg.color[3], blue = wdg.color[4]}, texture = {fit = false}})
+		color = {alpha = alpha(wdg.color[1]), red = wdg.color[2], green = wdg.color[3], blue = wdg.color[4]}, texture = {fit = false}})
 	if opts.label ~= false then
 		wdg.label = texts.new(opts.text or '', text_settings(ox + x + 4, oy + y + wdg.text_dy))
 	end
@@ -95,7 +109,7 @@ end
 
 local function set_color(wdg, c)
 	wdg.box:color(c[2], c[3], c[4])
-	wdg.box:alpha(c[1])
+	wdg.box:alpha(alpha(c[1]))
 end
 
 local function place_widgets()
@@ -228,7 +242,7 @@ local function build_rows()
 	state.rows = rows
 end
 
-local function max_scroll() return math.max(0, #state.rows - BODY_ROWS) end
+local function max_scroll() return math.max(0, #state.rows - VISIBLE) end
 local function get_scroll() return math.min(state.scroll[ctx.settings.tab] or 0, max_scroll()) end
 local function set_scroll(v) state.scroll[ctx.settings.tab] = math.max(0, math.min(max_scroll(), v)) end
 
@@ -387,6 +401,7 @@ local built = false
 local function build()
 	if built then return end
 	built = true
+	layout(ctx.settings)
 	add('bg', 0, 0, W, 10, {color = C.window, label = false})
 	add('title', 0, Y_TITLE, W, ROW_H, {color = C.bar})
 	add('openall', W - 56 - 100 - 4 - 52 - 4 - 52, Y_TITLE + 2, 52, ROW_H - 4, {text = '+ All', text_dy = 1, on_click = function() UI.set_all(true) end})
@@ -413,8 +428,10 @@ local function build()
 	end
 	add('learned', W - 56 - 100, Y_TITLE + 2, 100, ROW_H - 4, {text_dy = 1, on_click = UI.toggle_learned})
 
-	for r = 1, BODY_ROWS do
-		add('row' .. r, X_LIST, Y_BODY + (r - 1) * LINE_H, LIST_W - BAR_W - 2, LINE_H - 1, {color = C.entry, text_dy = 1, kind = 'row', data = r,
+	-- List rows flow down the first column, then the next (like a newspaper).
+	for r = 1, VISIBLE do
+		local col, line = math.floor((r - 1) / BODY_ROWS), (r - 1) % BODY_ROWS
+		add('row' .. r, X_LIST + col * (COL_W + GAP), Y_BODY + line * LINE_H, COL_W, LINE_H - 1, {color = C.entry, text_dy = 1, kind = 'row', data = r,
 			on_click = function()
 				local row = state.rows[get_scroll() + r]
 				if not row then return end
@@ -573,8 +590,8 @@ render = function()
 	by_id.learned.label:text(ctx.settings.learned_only and (WHITE .. 'Learned: on') or (DIM .. 'Learned: off'))
 	set_color(by_id.learned, ctx.settings.learned_only and C.active or (state.hovered == 'learned' and C.hover or C.button))
 
-	local list_w, top = chars(LIST_W - BAR_W - 2), get_scroll()
-	for r = 1, BODY_ROWS do
+	local list_w, top = chars(COL_W), get_scroll()
+	for r = 1, VISIBLE do
 		local wdg, row = by_id['row' .. r], state.rows[top + r]
 		wdg.visible = row ~= nil
 		if row then
@@ -611,9 +628,9 @@ render = function()
 	-- Scroll bar thumb
 	local total, track_h = #state.rows, BODY_ROWS * LINE_H - 1
 	local thumb = by_id.thumb
-	thumb.visible = total > BODY_ROWS
+	thumb.visible = total > VISIBLE
 	if thumb.visible then
-		local h = math.max(12, math.floor(track_h * BODY_ROWS / total))
+		local h = math.max(12, math.floor(track_h * VISIBLE / total))
 		thumb.h = h
 		thumb.y = Y_BODY + math.floor((track_h - h) * top / max_scroll())
 		thumb.box:size(BAR_W, h)
@@ -669,7 +686,7 @@ end
 --------------------------------------------------------------------------------------------------
 -- Open / close
 --------------------------------------------------------------------------------------------------
-function UI.init(c) ctx = c end
+function UI.init(c) ctx = c; layout(ctx.settings) end
 
 -- Re-read the set from the game and redraw. Rebuilds the groups if your BLU level changed.
 function UI.refresh()
@@ -699,6 +716,17 @@ function UI.close()
 end
 
 function UI.toggle() if state.open then UI.close() else UI.open() end end
+
+-- Rebuild the window after a size setting changes (columns, rows, opacity).
+function UI.rebuild()
+	local was_open = state.open
+	UI.close()
+	for _, wdg in ipairs(widgets) do
+		wdg.box:destroy(); if wdg.label then wdg.label:destroy() end
+	end
+	widgets, by_id, built = {}, {}, false
+	if was_open then UI.open() end
+end
 function UI.is_open() return state.open end
 function UI.reset_pos()
 	ctx.settings.pos.x, ctx.settings.pos.y = 120, 120

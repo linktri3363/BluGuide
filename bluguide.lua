@@ -20,6 +20,9 @@ local defaults = {
 	learned_only = false,         -- hide spells you haven't learned
 	auto_show = true,             -- open the window when you change to BLU main or sub
 	tab = 'Traits',
+	columns = 3,                  -- list columns side by side (1-4)
+	rows = 32,                    -- rows per column (20-60)
+	opacity = 0.8,                -- window background opacity (0.2-1; text stays solid)
 	collapsed = 'none',           -- groups you've closed (everything else starts open)
 }
 
@@ -70,6 +73,9 @@ local function cmd_help()
 	msg('  auto                 open automatically when you change to BLU (toggle)')
 	msg('  refresh              re-read your set from the game')
 	msg('  reset                move the window back to the top-left')
+	msg('  columns <1-4>        list columns side by side (default 3)')
+	msg('  rows <20-60>         rows per column (default 32)')
+	msg('  opacity <0.2-1>      window opacity (default 0.8)')
 	msg('  help toggle          turn on-screen help on/off')
 end
 
@@ -100,6 +106,16 @@ windower.register_event('addon command', function(cmd, ...)
 		settings.auto_show = not settings.auto_show
 		settings:save()
 		msg('Open automatically on BLU: ' .. (settings.auto_show and 'on' or 'off'))
+	elseif cmd == 'columns' or cmd == 'rows' or cmd == 'opacity' then
+		local v = tonumber(args[1])
+		local lo, hi = ({columns = 1, rows = 20, opacity = 0.2})[cmd], ({columns = 4, rows = 60, opacity = 1})[cmd]
+		if not v then msg(cmd .. ' is ' .. tostring(settings[cmd]) .. ' (' .. lo .. '-' .. hi .. ').') return end
+		v = math.max(lo, math.min(hi, v))
+		if cmd ~= 'opacity' then v = math.floor(v) end
+		settings[cmd] = v
+		settings:save()
+		ui.rebuild()
+		msg(cmd .. ': ' .. v)
 	elseif cmd == 'refresh' then ui.refresh()
 	elseif cmd == 'reset' then ui.reset_pos()
 	elseif cmd == 'help' and args[1] and args[1]:lower() == 'toggle' then ui.toggle_help()
