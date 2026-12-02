@@ -20,7 +20,7 @@ local PAD, GAP = 8, 4
 local ROW_H = 22                 -- title bar, tabs, detail strip
 local LINE_H = 16                -- list rows
 local SET_W = 214
-local COL_W = 336                -- one list column
+local COL_W = 312                -- one list column (41 characters at size 10)
 local BAR_W = 6                  -- scroll bar
 local Y_TITLE, Y_TABS, Y_BODY = 0, 26, 52
 local DETAIL_H = 36             -- two lines
@@ -485,12 +485,22 @@ local function header_text(group, open, width)
 	local sign = open and '- ' or '+ '
 	if group.trait then
 		local tiers, pts = M.trait_tiers(group.trait)
-		local parts, len = {}, 0
+		local parts, lens, len = {}, {}, 0
 		for _, t in ipairs(tiers) do
 			local v = tostring(t.value)
 			parts[#parts + 1] = (t.lit and GREEN or GREY_TIER) .. v
+			lens[#lens + 1] = #v + 1
 			len = len + #v + 1
 		end
+		-- In a narrow column, drop the highest tiers (marked with +) before cutting the trait's name.
+		-- Hovering the header still shows the points and the next tier.
+		local dropped = false
+		while #parts > 1 and width - 2 - 5 - len - (dropped and 0 or 1) < #group.title do
+			len = len - table.remove(lens)
+			table.remove(parts)
+			if not dropped then dropped, len = true, len + 1 end
+		end
+		if dropped then parts[#parts] = parts[#parts] .. GREY_TIER .. '+' end
 		local name_w = math.max(8, width - 2 - 5 - len)
 		return WHITE .. sign .. pad(group.title, name_w) .. (pts > 0 and GOLD or DIM) .. string.format('%2dpt ', pts) ..
 			table.concat(parts, ' ') .. '\\cr'

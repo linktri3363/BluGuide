@@ -49,8 +49,8 @@ Clone this repo into `Windower\addons\bluguide`.
 | `auto` | Open automatically when you change to BLU (toggle, on by default) |
 | `refresh` | Re-read your set from the game |
 | `reset` | Move the window back to the top-left |
-| `columns <1-4>` | List columns side by side (default 3) |
-| `rows <20-60>` | Rows per column (default 32) |
+| `columns <1-4>` | List columns side by side (default 4) |
+| `rows <20-60>` | Rows per column (default 35) |
 | `opacity <0.2-1>` | Window background opacity (default 0.8; text stays solid) |
 | `help toggle` | Turn the on-screen help on or off |
 
@@ -79,7 +79,7 @@ They're stored in `data/presets/`, which updates never touch.
 
 You can also write presets by hand. See [presets/README.md](presets/README.md).
 
-The list fills three columns side by side (96 rows at once), flowing down the first column and on into the
+The list fills four columns side by side (140 rows at once), flowing down the first column and on into the
 next. `columns`, `rows` and `opacity` change the size and see-through-ness of the window.
 
 Settings (position, font, size, tab, open groups) are saved in `data/settings.xml`.

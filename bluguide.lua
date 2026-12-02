@@ -20,8 +20,9 @@ local defaults = {
 	learned_only = false,         -- hide spells you haven't learned
 	auto_show = true,             -- open the window when you change to BLU main or sub
 	tab = 'Traits',
-	columns = 3,                  -- list columns side by side (1-4)
-	rows = 32,                    -- rows per column (20-60)
+	columns = 4,                  -- list columns side by side (1-4)
+	rows = 35,                    -- rows per column (20-60)
+	layout2 = false,              -- set once the 4 x 35 layout has been applied
 	opacity = 0.8,                -- window background opacity (0.2-1; text stays solid)
 	collapsed = 'none',           -- groups you've closed (everything else starts open)
 }
@@ -43,6 +44,12 @@ end
 
 local function on_ready(first_load)
 	settings = config.load(defaults)
+	-- Move anyone still on the old 3 x 32 default to the new 4 x 35 one (once; your own choice sticks).
+	if not settings.layout2 then
+		if settings.columns == 3 and settings.rows == 32 then settings.columns, settings.rows = 4, 35 end
+		settings.layout2 = true
+		settings:save()
+	end
 	-- Older versions saved 'expanded' as text; an empty one reads back as a table and the mismatch
 	-- makes Windower print "Mismatched setting types" warnings. Make it a table everywhere.
 	if settings.expanded ~= nil and type(settings.expanded) ~= 'table' then
@@ -73,8 +80,8 @@ local function cmd_help()
 	msg('  auto                 open automatically when you change to BLU (toggle)')
 	msg('  refresh              re-read your set from the game')
 	msg('  reset                move the window back to the top-left')
-	msg('  columns <1-4>        list columns side by side (default 3)')
-	msg('  rows <20-60>         rows per column (default 32)')
+	msg('  columns <1-4>        list columns side by side (default 4)')
+	msg('  rows <20-60>         rows per column (default 35)')
 	msg('  opacity <0.2-1>      window opacity (default 0.8)')
 	msg('  help toggle          turn on-screen help on/off')
 end
