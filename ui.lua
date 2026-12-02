@@ -23,7 +23,7 @@ local SET_W = 214
 local COL_W = 312                -- one list column (41 characters at size 10)
 local BAR_W = 6                  -- scroll bar
 local Y_TITLE, Y_TABS, Y_BODY = 0, 26, 52
-local DETAIL_H = 36             -- two lines
+local DETAIL_H = 52             -- three lines
 local HELP_H = 70
 local SCROLL_STEP = 3
 
@@ -547,6 +547,22 @@ local function spell_text(row, width)
 	return spell_color(sp.id) .. '  ' .. pad(sp.label, width - 2 - #tail - 1) .. ' ' .. tail .. '\\cr'
 end
 
+-- spell id -> {{name, points}, ...}: the job traits a spell counts toward (built once from res/traits).
+local traits_of
+local function spell_traits(id)
+	if not traits_of then
+		traits_of = {}
+		for _, tr in pairs(require('res/traits')) do
+			for _, v in ipairs(tr.spells or {}) do
+				traits_of[v.id] = traits_of[v.id] or {}
+				table.insert(traits_of[v.id], {name = tr.name, points = v.points})
+			end
+		end
+		for _, list in pairs(traits_of) do table.sort(list, function(a, b) return a.name < b.name end) end
+	end
+	return traits_of[id] or {}
+end
+
 local function detail_for_spell(id)
 	local s = spellinfo[id]
 	if not s then return '' end
@@ -560,7 +576,11 @@ local function detail_for_spell(id)
 	if M.in_set(id) then bits[#bits + 1] = GREEN .. 'in set (click to remove)'
 	elseif why then bits[#bits + 1] = RED .. why
 	else bits[#bits + 1] = WHITE .. 'click to add' end
-	return table.concat(bits, '  ')
+	-- Second line: the job traits it counts toward, and how many trait points it gives each.
+	local tl = {}
+	for _, t in ipairs(spell_traits(id)) do tl[#tl + 1] = HEAD .. t.name .. ' ' .. GOLD .. t.points end
+	local traits_line = #tl > 0 and ('\n' .. DIM .. 'Traits: ' .. table.concat(tl, DIM .. ', ')) or ('\n' .. DIM .. 'Traits: none')
+	return table.concat(bits, '  ') .. traits_line
 end
 
 local function detail_for_trait(trait)
@@ -743,7 +763,7 @@ render = function()
 		detail = GOLD .. 'Type a title' .. '\\cr' .. DIM .. '  then press ' .. WHITE .. 'Enter' .. DIM .. ' to save or ' .. WHITE .. 'Esc' .. DIM ..
 			' to cancel. Using your own preset\'s title replaces it.'
 	end
-	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 2))
+	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 3))
 
 	for _, id in ipairs({'helpbtn', 'close', 'openall', 'closeall'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
 
