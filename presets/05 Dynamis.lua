@@ -1,6 +1,8 @@
 -- From "The Beast Within -- A Guide to Blue Mage" (FFXIAH forum, spell sets section).
 return {
 	name = 'Dynamis',
+	book = 28,                  -- macro book MacroBuilder builds for this preset (//mb blu)
+	book_title = 'BLU-Dynamis',
 	points = '60 points',
 	description = 'Treasure Hunter, buffs and AoE for farming. Heal with Sanguine.',
 	spells = {

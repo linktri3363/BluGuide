@@ -47,6 +47,7 @@ Clone this repo into `Windower\addons\bluguide`.
 | `preset <name>` | Load a preset |
 | `save <title>` | Save your current set as a preset |
 | `delete <title>` | Delete one of your presets |
+| `books` | Switch macro book when a preset loads (toggle, on by default) |
 | `expand` / `collapse` | Open or close every group on the current page |
 | `learned` | Show only spells you've learned (toggle) |
 | `auto` | Open automatically when you change to BLU (toggle, on by default) |
@@ -70,6 +71,14 @@ Loading a preset:
 
 **Advanced DD** costs 75 points at today's spell costs, more than the 70 the guide lists. With 70 points it
 loads everything except its last two spells (Diffusion Ray and the flexible pick).
+
+### Macro books
+Each preset has its own macro book (built-in presets: books 24-30; presets you save: the next free book from
+31 to 38). [MacroBuilder](https://github.com/linktri3363/MacroBuilder) builds them with `//mb blu all`, and
+saving a preset asks it to build that preset's book. Copy the exported books in at your next logout.
+
+When you load a preset, bluGuide switches to its macro book (set 1) by sending the game's own `/macro book`
+and `/macro set` commands, with no Windower command inside any macro. `//bg books` turns the switching off or on.
 
 ### Your own presets
 Set the spells you want, open the **Presets** tab and click **+ Save current set as a preset** at the top.

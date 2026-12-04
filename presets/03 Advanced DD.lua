@@ -3,6 +3,8 @@
 -- you run out of points, so the flexible pick is last and Diffusion Ray is the first core spell to drop.
 return {
 	name = 'Advanced DD',
+	book = 26,                  -- macro book MacroBuilder builds for this preset (//mb blu)
+	book_title = 'BLU-Adv DD',
 	points = '70 points + 100 JP gift',
 	description = 'DW IV, TA, Store TP III; Acc, Crit and Skillchain Bonus II.',
 	spells = {

@@ -1,6 +1,8 @@
 -- From "The Beast Within -- A Guide to Blue Mage" (FFXIAH forum, spell sets section).
 return {
 	name = 'Intermediate DD',
+	book = 25,                  -- macro book MacroBuilder builds for this preset (//mb blu)
+	book_title = 'BLU-Inter DD',
 	points = '65 points',
 	description = 'Basic DD plus more accuracy and utility. DW III, TA, Store TP.',
 	spells = {

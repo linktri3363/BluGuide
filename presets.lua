@@ -51,6 +51,7 @@ local function compile(file, src)
 		return nil, 'needs at least name = "..." and spells = {...}'
 	end
 	local p = {name = t.name, description = type(t.description) == 'string' and t.description or '',
+		book = tonumber(t.book) and math.floor(tonumber(t.book)) or nil,
 		points_note = type(t.points) == 'string' and t.points or (type(t.points) == 'number' and tostring(t.points) or nil),
 		file = file, entries = {}, warnings = {}}
 	for k, e in ipairs(t.spells) do
@@ -115,7 +116,17 @@ end
 
 -- Save `ids` (spell ids, in slot order) as a preset called `title`. Replaces your preset with the
 -- same title. Returns the file path, or nil and an error.
-function P.save(title, ids, existing)
+-- Your presets get macro books 31-38 (MacroBuilder builds them). First free one, or nil if all are taken.
+P.USER_BOOKS = {31, 38}
+function P.free_book(presets, existing)
+	if existing and existing.book then return existing.book end
+	local used = {}
+	for _, p in ipairs(presets) do if p.book then used[p.book] = true end end
+	for b = P.USER_BOOKS[1], P.USER_BOOKS[2] do if not used[b] then return b end end
+	return nil
+end
+
+function P.save(title, ids, existing, book)
 	title = title:match('^%s*(.-)%s*$')
 	if title == '' then return nil, 'give it a title' end
 	if #title > 40 then return nil, 'keep the title under 40 characters' end
@@ -129,6 +140,7 @@ function P.save(title, ids, existing)
 		'\tdescription = ' .. lua_string('Your preset, saved ' .. os.date('%Y-%m-%d') .. '.') .. ',',
 		'\tspells = {',
 	}
+	if book then table.insert(lines, 4, '\tbook = ' .. book .. ',                  -- macro book MacroBuilder builds for this preset (//mb blu)') end
 	for _, id in ipairs(ids) do lines[#lines + 1] = '\t\t' .. lua_string(spellinfo[id].name) .. ',' end
 	lines[#lines + 1] = '\t},'
 	lines[#lines + 1] = '}'

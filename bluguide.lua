@@ -20,6 +20,7 @@ local defaults = {
 	learned_only = false,         -- hide spells you haven't learned
 	auto_show = true,             -- open the window when you change to BLU main or sub
 	tab = 'Traits',
+	switch_books = true,          -- loading a preset switches to its macro book (/macro book N, set 1)
 	columns = 4,                  -- list columns side by side (1-4)
 	rows = 35,                    -- rows per column (20-60)
 	layout2 = false,              -- set once the 4 x 35 layout has been applied
@@ -82,6 +83,7 @@ local function cmd_help()
 	msg('  preset <name>        load a preset')
 	msg('  save <title>         save your current set as a preset')
 	msg('  delete <title>       delete one of your presets')
+	msg('  books                switch macro book when a preset loads (toggle)')
 	msg('  expand | collapse    open or close every group on the current page')
 	msg('  learned              show only spells you\'ve learned (toggle)')
 	msg('  auto                 open automatically when you change to BLU (toggle)')
@@ -120,6 +122,10 @@ windower.register_event('addon command', function(cmd, ...)
 		settings.auto_show = not settings.auto_show
 		settings:save()
 		msg('Open automatically on BLU: ' .. (settings.auto_show and 'on' or 'off'))
+	elseif cmd == 'books' then
+		settings.switch_books = not settings.switch_books
+		settings:save()
+		msg('Switch macro book when loading a preset: ' .. (settings.switch_books and 'on' or 'off'))
 	elseif cmd == 'columns' or cmd == 'rows' or cmd == 'opacity' then
 		local v = tonumber(args[1])
 		local lo, hi = ({columns = 1, rows = 20, opacity = 0.2})[cmd], ({columns = 4, rows = 60, opacity = 1})[cmd]

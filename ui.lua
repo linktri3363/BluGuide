@@ -295,6 +295,11 @@ function UI.load_preset(p)
 	local ids, r = PR.plan(p, M)
 	local n = M.apply(ids)
 	ctx.touched()
+	-- Switch to this preset's macro book (plain game commands, sent for you; no macro involved).
+	if p.book and ctx.settings.switch_books then
+		windower.send_command('input /macro book ' .. p.book)
+		coroutine.schedule(function() windower.send_command('input /macro set 1') end, 1)
+	end
 	if n == 0 then ctx.msg(p.name .. ' is already set.')
 	else ctx.msg(('Loading %s: %d change(s), %d spells, %d/%d points.'):format(p.name, n, #ids, r.cost, M.limits.points)) end
 	if #r.missing > 0 then ctx.msg('Not learned (skipped): ' .. table.concat(r.missing, ', ')) end
@@ -317,8 +322,16 @@ function UI.save_preset(title, existing)
 			if p.user and p.name:lower() == title:lower() then existing = p break end
 		end
 	end
-	local path, err = PR.save(existing and existing.name or title, ids, existing)
+	local book = PR.free_book(presets, existing)
+	local path, err = PR.save(existing and existing.name or title, ids, existing, book)
 	if not path then ctx.msg('Could not save: ' .. err) return end
+	if book then
+		-- MacroBuilder builds and exports this preset's macro book (copy it in at your next logout).
+		windower.send_command('mb blu ' .. book)
+		ctx.msg('Macro book ' .. book .. ': MacroBuilder is building it (needs MacroBuilder loaded). Copy it in at your next logout.')
+	else
+		ctx.msg('No free macro book (31-38 are all used by your presets), so this one has no macro book.')
+	end
 	ctx.msg((existing and 'Updated' or 'Saved') .. ' preset "' .. (existing and existing.name or title) .. '" (' .. #ids .. ' spells, ' .. M.used.points .. ' points).')
 	local closed = closed_set()
 	closed['Y:' .. (existing and existing.name or title)] = nil
@@ -754,7 +767,8 @@ render = function()
 			elseif row and row.kind == 'spell' then detail = detail_for_spell(row.spell.id)
 			elseif row and row.group.preset then
 				local p = row.group.preset
-				detail = GOLD .. p.name .. '\\cr' .. DIM .. (p.user and '  (yours)' or '') .. (p.points_note and ('  needs ' .. p.points_note) or '') .. '\n' .. p.description
+				detail = GOLD .. p.name .. '\\cr' .. DIM .. (p.user and '  (yours)' or '') .. (p.points_note and ('  needs ' .. p.points_note) or '') ..
+					(p.book and ('  macro book ' .. p.book) or '') .. '\n' .. p.description
 			elseif row and row.group.trait then detail = detail_for_trait(row.group.trait)
 			elseif row then detail = GOLD .. row.group.title .. '\\cr' .. DIM .. '  ' .. #row.group.spells .. ' spells' end
 		end

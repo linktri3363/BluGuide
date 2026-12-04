@@ -1,6 +1,8 @@
 -- From "The Beast Within -- A Guide to Blue Mage" (FFXIAH forum, spell sets section).
 return {
 	name = 'Omen AoE',
+	book = 30,                  -- macro book MacroBuilder builds for this preset (//mb blu)
+	book_title = 'BLU-Omen AoE',
 	points = '80 points (1200 JP gift helps)',
 	description = 'Evasion Bonus V plus melee traits for Omen packs and crystals.',
 	spells = {

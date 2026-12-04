@@ -1,6 +1,8 @@
 -- From "The Beast Within -- A Guide to Blue Mage" (FFXIAH forum, spell sets section).
 return {
 	name = 'AoE',
+	book = 29,                  -- macro book MacroBuilder builds for this preset (//mb blu)
+	book_title = 'BLU-AoE',
 	points = '59 points',
 	description = 'Cleaving: AoE nukes plus defense. Swap nukes for weaknesses.',
 	spells = {
