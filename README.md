@@ -104,3 +104,9 @@ Settings (position, font, size, tab, open groups) are saved in `data/settings.xm
 - Clicking two spells quickly no longer tries to put them in the same slot.
 - Empty slots (which the game reports as spell 512) no longer break loading.
 - Changing jobs no longer reloads or unloads the addon; the window just closes or opens.
+
+## Tests
+`linkui.lua` is a copy of the shared LinkUI window toolkit (also used by MacroBuilder, AutoControl and Forge).
+Its version is at the top of the file.
+
+`pip install lupa`, then from this folder: `python tests/run.py tests/ui_smoke.lua`

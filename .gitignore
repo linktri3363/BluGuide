@@ -1,2 +1,3 @@
 data/settings.xml
 data/presets/
+__pycache__/

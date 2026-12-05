@@ -6,8 +6,7 @@
 -- Right: Traits / Utility / Damage / Procs. Click a header to open or close it, right-click a header
 -- to open or close every group on the page. Click a spell to add or remove it. Scroll the list.
 --------------------------------------------------------------------------------------------------
-local texts  = require('texts')
-local images = require('images')
+local ui = require('linkui')   -- shared window toolkit (copy of the LinkUI library)
 local G = require('groups')
 local M = require('model')
 local spellinfo = require('res/spellinfo')
@@ -42,23 +41,8 @@ local function layout(settings)
 	OPACITY = math.max(0.2, math.min(1, tonumber(settings.opacity) or 0.7))
 end
 
--- Box opacity (0.2-1, default 0.7). Text stays fully opaque.
-local function alpha(a) return math.floor(a * (OPACITY or 0.7) + 0.5) end
 
-local C = {
-	window = {225, 16, 20, 28},
-	bar    = {255, 34, 42, 60},
-	button = {255, 46, 56, 78},
-	hover  = {255, 72, 88, 120},
-	active = {255, 74, 96, 140},
-	slot   = {255, 28, 34, 46},
-	filled = {255, 40, 52, 72},
-	header = {255, 38, 48, 66},
-	entry  = {255, 30, 37, 50},
-	track  = {255, 26, 32, 44},
-	thumb  = {255, 80, 96, 128},
-	help   = {230, 26, 32, 44},
-}
+local C = ui.palette({entry = {255, 30, 37, 50}})
 
 local WHITE, DIM, GOLD = '\\cs(235,235,235)', '\\cs(150,160,180)', '\\cs(255,210,110)'
 local GREEN, RED, GREY = '\\cs(110,255,110)', '\\cs(255,110,110)', '\\cs(120,124,132)'
@@ -73,102 +57,44 @@ local ELEMENT_COLOR = {
 }
 
 local ctx                -- {settings, msg}
-local widgets, by_id = {}, {}
-local state = {open = false, hovered = nil, hovered_kind = nil, drag = nil, pressed = false, rows = {}, scroll = {}}
+local state = {open = false, rows = {}, scroll = {}}
+local input              -- typing a preset title (LinkUI text input), created under Keyboard
 local pages = nil        -- from G.build, per level
 local presets = {}       -- from PR.load_all
 local built_level = nil
 
 --------------------------------------------------------------------------------------------------
--- Widgets (same approach as MacroBuilder: an image box plus an optional text label)
+-- The window: dragging, hover, clicks and the mouse wheel are handled by LinkUI.
 --------------------------------------------------------------------------------------------------
-local function origin() return ctx.settings.pos.x, ctx.settings.pos.y end
-
-local function text_settings(x, y)
-	return {
-		pos = {x = x, y = y},
-		bg = {visible = false},
-		flags = {draggable = false},
-		text = {font = ctx.settings.font, size = ctx.settings.font_size, red = 235, green = 235, blue = 235,
-			stroke = {width = 1, alpha = 160, red = 0, green = 0, blue = 0}},
-	}
-end
-
-local function add(id, x, y, w, h, opts)
-	opts = opts or {}
-	local ox, oy = origin()
-	local wdg = {id = id, x = x, y = y, w = w, h = h, color = opts.color or C.button, on_click = opts.on_click,
-		on_right = opts.on_right, visible = opts.visible, text_dy = opts.text_dy or 3, kind = opts.kind, data = opts.data}
-	wdg.box = images.new({pos = {x = ox + x, y = oy + y}, size = {width = w, height = h}, draggable = false,
-		color = {alpha = alpha(wdg.color[1]), red = wdg.color[2], green = wdg.color[3], blue = wdg.color[4]}, texture = {fit = false}})
-	if opts.label ~= false then
-		wdg.label = texts.new(opts.text or '', text_settings(ox + x + 4, oy + y + wdg.text_dy))
-	end
-	widgets[#widgets + 1] = wdg
-	by_id[id] = wdg
-	return wdg
-end
-
-local function set_color(wdg, c)
-	wdg.box:color(c[2], c[3], c[4])
-	wdg.box:alpha(alpha(c[1]))
-end
-
-local function place_widgets()
-	local ox, oy = origin()
-	for _, wdg in ipairs(widgets) do
-		wdg.box:pos(ox + wdg.x, oy + wdg.y)
-		if wdg.label then wdg.label:pos(ox + wdg.x + 4, oy + wdg.y + wdg.text_dy) end
-	end
-end
-
 local function help_visible() return ctx.settings.show_instructions end
 local function window_h() return (help_visible() and (Y_HELP + HELP_H) or (Y_DETAIL + DETAIL_H)) + PAD end
 
-local function is_shown(wdg)
-	if wdg.id == 'help' then return help_visible() end
-	return wdg.visible ~= false
-end
+local render, wheel
+local win = ui.window{
+	pos = function() return ctx.settings.pos end,
+	save = function() ctx.settings:save() end,
+	width = function() return W end,
+	height = function() return window_h() end,
+	font = function() return ctx.settings.font, ctx.settings.font_size end,
+	opacity = function() return OPACITY or 0.7 end,
+	title_h = ROW_H,
+	redraw_on_drag = true,
+	render = function() render() end,
+	on_wheel = function(x, y, delta) return wheel(x, y, delta) end,
+}
+local widgets, by_id = win.list, win.by_id
+local function add(id, x, y, w, h, opts) return win:add(id, x, y, w, h, opts) end
+local function set_color(wdg, c) win:set_color(wdg, c) end
+local function place_widgets() win:place() end
+local function origin() return win:origin() end
 
 --------------------------------------------------------------------------------------------------
 -- Text helpers
 --------------------------------------------------------------------------------------------------
-local function chars(width) return math.floor((width - 8) / (0.75 * ctx.settings.font_size)) end
-local function short(s, n) return #s <= n and s or (s:sub(1, n - 1) .. '~') end
-local function pad(s, n) s = short(s, n); return s .. string.rep(' ', n - #s) end
+local function chars(width) return ui.chars(width, ctx.settings.font_size) end
+local short, pad = ui.short, ui.pad
 
--- Word-wrap text that has color codes to n visible characters per line, at most `max_lines` lines.
--- Each new line starts with the color that was active where it broke. Explicit \n starts a new line.
-local CODE = '\\cs%(%d+,%d+,%d+%)'
-local function visible_len(s) return #(s:gsub(CODE, ''):gsub('\\cr', '')) end
-local function last_color(s, current)
-	for code in s:gmatch('(\\c[sr][^\\]*)') do
-		current = code:match('^' .. CODE) or (code:sub(1, 3) == '\\cr' and '' or current)
-	end
-	return current
-end
-local function wrap(s, n, max_lines)
-	local lines, color = {}, ''
-	for para in (s .. '\n'):gmatch('(.-)\n') do
-		local cur, len = color, 0
-		for gap, word in para:gmatch('( *)([^ ]+)') do
-			local wlen = visible_len(word)
-			local sep = len > 0 and gap or ''
-			if len > 0 and len + #sep + wlen > n then
-				lines[#lines + 1] = cur
-				cur, len, sep = color, 0, ''
-			end
-			cur, len = cur .. sep .. word, len + #sep + wlen
-			color = last_color(word, color)
-		end
-		lines[#lines + 1] = cur
-	end
-	if #lines > max_lines then
-		lines[max_lines] = lines[max_lines] .. '~'
-		for k = #lines, max_lines + 1, -1 do lines[k] = nil end
-	end
-	return table.concat(lines, '\n')
-end
+local wrap = ui.wrap
 
 --------------------------------------------------------------------------------------------------
 -- Groups and rows
@@ -244,14 +170,16 @@ local function build_rows()
 	state.rows = rows
 end
 
-local function max_scroll() return math.max(0, #state.rows - VISIBLE) end
-local function get_scroll() return math.min(state.scroll[ctx.settings.tab] or 0, max_scroll()) end
-local function set_scroll(v) state.scroll[ctx.settings.tab] = math.max(0, math.min(max_scroll(), v)) end
+local scroller = ui.scroller{count = function() return #state.rows end, visible = function() return VISIBLE end,
+	step = SCROLL_STEP, key = function() return ctx.settings.tab end}
+local function max_scroll() return scroller:max() end
+local function get_scroll() return scroller:get() end
+local function set_scroll(v) scroller:set(v) end
 
 --------------------------------------------------------------------------------------------------
 -- Actions
 --------------------------------------------------------------------------------------------------
-local render, detail_for_load
+local detail_for_load   -- (render is declared with the window above)
 
 local function toggle_group(group)
 	local closed = closed_set()
@@ -384,7 +312,7 @@ end
 function UI.set_tab(name)
 	for _, p in ipairs(G.PAGES) do
 		if p:lower() == (name or ''):lower() then
-			if p ~= 'Presets' then state.naming = nil end
+			if p ~= 'Presets' then state.naming = nil; input:stop() end
 			ctx.settings.tab = p
 			ctx.settings:save()
 			build_rows()
@@ -475,8 +403,8 @@ local function build()
 				elseif row.kind == 'load' then UI.load_preset(row.group.preset)
 				elseif row.kind == 'save' then
 					-- Start (or cancel) typing a title right in the window.
-					if state.naming then state.naming = nil
-					elseif M.is_blu and M.used.slots > 0 then state.naming = ''
+					if state.naming then state.naming = nil; input:stop()
+					elseif M.is_blu and M.used.slots > 0 then state.naming = ''; input:start('')
 					else ctx.msg('Set some spells first - there\'s nothing to save.') end
 					render()
 				elseif row.kind == 'update' then UI.save_preset(row.group.preset.name, row.group.preset)
@@ -500,7 +428,7 @@ local function build()
 	add('thumb', X_LIST + LIST_W - BAR_W, Y_BODY, BAR_W, 10, {color = C.thumb, label = false})
 
 	add('detail', PAD, Y_DETAIL, W - 2 * PAD, DETAIL_H, {color = C.slot})
-	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, text =
+	add('help', PAD, Y_HELP, W - 2 * PAD, HELP_H, {color = C.help, visible = help_visible, text =
 		DIM .. 'Click a spell to add or remove it. Click one on the left to remove.\n' ..
 		'Click a header to open or close it. Right-click: whole page.\n' ..
 		'Presets: open one and click "Load this preset". Scroll the list.\n' ..
@@ -642,7 +570,7 @@ render = function()
 			local name = s and s.name or ('#' .. id)
 			local cost = s and string.format('%2d', s.cost) or ' ?'
 			wdg.label:text((s and ELEMENT_COLOR[s.element] or WHITE) .. pad(name, set_w - 3) .. ' ' .. cost .. '\\cr')
-			set_color(wdg, state.hovered == wdg.id and C.hover or C.filled)
+			set_color(wdg, win.hovered == wdg.id and C.hover or C.filled)
 		else
 			wdg.label:text(GREY .. '-\\cr')
 			set_color(wdg, C.slot)
@@ -677,7 +605,7 @@ render = function()
 			local tail = (tr.pts > 0 and (GOLD .. string.format('%2dpt', tr.pts)) or (DIM .. ' sub'))
 			local name = SHORT_TRAIT[tr.trait.name] or tr.trait.name
 			wdg.label:text(WHITE .. pad(name, set_w - 9) .. GREEN .. string.format('%4s ', short(tr.value, 4)) .. tail .. '\\cr')
-			set_color(wdg, state.hovered == wdg.id and C.hover or C.slot)
+			set_color(wdg, win.hovered == wdg.id and C.hover or C.slot)
 		else
 			wdg.label:text(k == 1 and (DIM .. '  (none yet)\\cr') or '')
 			set_color(wdg, C.slot)
@@ -686,10 +614,10 @@ render = function()
 
 	for k, tab in ipairs(G.PAGES) do
 		local wdg = by_id['tab' .. k]
-		set_color(wdg, tab == ctx.settings.tab and C.active or (state.hovered == wdg.id and C.hover or C.button))
+		set_color(wdg, tab == ctx.settings.tab and C.active or (win.hovered == wdg.id and C.hover or C.button))
 	end
 	by_id.learned.label:text(ctx.settings.learned_only and (WHITE .. 'Learned: on') or (DIM .. 'Learned: off'))
-	set_color(by_id.learned, ctx.settings.learned_only and C.active or (state.hovered == 'learned' and C.hover or C.button))
+	set_color(by_id.learned, ctx.settings.learned_only and C.active or (win.hovered == 'learned' and C.hover or C.button))
 
 	local list_w, top = chars(COL_W), get_scroll()
 	for r = 1, VISIBLE do
@@ -697,7 +625,7 @@ render = function()
 		wdg.visible = row ~= nil
 		if row then
 			wdg.label:bold(row.kind == 'header')
-			local hovered = state.hovered == wdg.id
+			local hovered = win.hovered == wdg.id
 			if row.kind == 'header' then
 				wdg.label:text(header_text(row.group, row.open, list_w))
 				set_color(wdg, hovered and C.hover or C.header)
@@ -728,28 +656,25 @@ render = function()
 	end
 
 	-- Scroll bar thumb
-	local total, track_h = #state.rows, BODY_ROWS * LINE_H - 1
+	local track_h = BODY_ROWS * LINE_H - 1
 	local thumb = by_id.thumb
-	thumb.visible = total > VISIBLE
+	thumb.visible = #state.rows > VISIBLE
 	if thumb.visible then
-		local h = math.max(12, math.floor(track_h * VISIBLE / total))
-		thumb.h = h
-		thumb.y = Y_BODY + math.floor((track_h - h) * top / max_scroll())
-		thumb.box:size(BAR_W, h)
-		local ox, oy = origin()
-		thumb.box:pos(ox + thumb.x, oy + thumb.y)
+		local ty, h = scroller:thumb(track_h, 12)
+		win:resize(thumb, BAR_W, h)
+		win:move(thumb, thumb.x, Y_BODY + ty)
 	end
 
 	-- Detail strip: what's under the mouse
 	local detail = DIM .. 'Hover a spell or trait for details.'
 	if not M.is_blu then detail = RED .. 'Switch to BLU (main or sub) to use bluGuide.'
-	elseif state.hovered then
-		local slot = state.hovered:match('^slot(%d+)$')
-		local tk = state.hovered:match('^trait(%d+)$')
+	elseif win.hovered then
+		local slot = win.hovered:match('^slot(%d+)$')
+		local tk = win.hovered:match('^trait(%d+)$')
 		if tk and state.trait_rows and state.trait_rows[tonumber(tk)] then
 			detail = detail_for_trait(state.trait_rows[tonumber(tk)].trait) .. '\n' .. DIM .. 'Click to see it on the Traits tab.'
 		end
-		local r = state.hovered:match('^row(%d+)$')
+		local r = win.hovered:match('^row(%d+)$')
 		if slot and M.set[tonumber(slot)] then
 			detail = detail_for_spell(M.set[tonumber(slot)])
 		elseif r then
@@ -779,15 +704,9 @@ render = function()
 	end
 	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 3))
 
-	for _, id in ipairs({'helpbtn', 'close', 'openall', 'closeall'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
+	for _, id in ipairs({'helpbtn', 'close', 'openall', 'closeall'}) do set_color(by_id[id], win.hovered == id and C.hover or C.button) end
 
-	for _, wdg in ipairs(widgets) do
-		if is_shown(wdg) then
-			wdg.box:show(); if wdg.label then wdg.label:show() end
-		else
-			wdg.box:hide(); if wdg.label then wdg.label:hide() end
-		end
-	end
+	win:apply_visibility()
 end
 
 --------------------------------------------------------------------------------------------------
@@ -810,16 +729,16 @@ function UI.open()
 	build()
 	if not presets_loaded then presets_loaded = true; UI.load_presets(false) end
 	state.open = true
+	win:open()
 	UI.refresh()
 	place_widgets()
 	render()
 end
 
 function UI.close()
-	state.open, state.drag, state.pressed, state.naming = false, nil, false, nil
-	for _, wdg in ipairs(widgets) do
-		wdg.box:hide(); if wdg.label then wdg.label:hide() end
-	end
+	state.open, state.naming = false, nil
+	if input then input:stop() end
+	win:close()
 end
 
 function UI.toggle() if state.open then UI.close() else UI.open() end end
@@ -828,10 +747,8 @@ function UI.toggle() if state.open then UI.close() else UI.open() end end
 function UI.rebuild()
 	local was_open = state.open
 	UI.close()
-	for _, wdg in ipairs(widgets) do
-		wdg.box:destroy(); if wdg.label then wdg.label:destroy() end
-	end
-	widgets, by_id, built = {}, {}, false
+	win:clear()
+	widgets, by_id, built = win.list, win.by_id, false
 	if was_open then UI.open() end
 end
 function UI.is_open() return state.open end
@@ -843,121 +760,43 @@ end
 --------------------------------------------------------------------------------------------------
 -- Typing a preset title. While the title box is open, keys go to it instead of the game.
 --------------------------------------------------------------------------------------------------
-local KEYS = {
-	[2] = {'1', '!'}, [3] = {'2', '@'}, [4] = {'3', '#'}, [5] = {'4', '$'}, [6] = {'5', '%'}, [7] = {'6', '^'},
-	[8] = {'7', '&'}, [9] = {'8', '*'}, [10] = {'9', '('}, [11] = {'0', ')'}, [12] = {'-', '_'}, [13] = {'=', '+'},
-	[26] = {'[', '{'}, [27] = {']', '}'}, [39] = {';', ':'}, [40] = {"'", '"'}, [41] = {'`', '~'},
-	[51] = {',', '<'}, [52] = {'.', '>'}, [53] = {'/', '?'}, [57] = {' ', ' '},
-	[71] = {'7', '7'}, [72] = {'8', '8'}, [73] = {'9', '9'}, [75] = {'4', '4'}, [76] = {'5', '5'}, [77] = {'6', '6'},
-	[79] = {'1', '1'}, [80] = {'2', '2'}, [81] = {'3', '3'}, [82] = {'0', '0'},
+input = ui.text_input{max = 40,
+	on_change = function(t) state.naming = t; render() end,
+	on_cancel = function() state.naming = nil; render() end,
+	on_enter = function(t)
+		state.naming = nil
+		if t:match('%S') then UI.save_preset(t) end
+		render()
+	end,
 }
-for dik, ch in pairs({[16] = 'q', [17] = 'w', [18] = 'e', [19] = 'r', [20] = 't', [21] = 'y', [22] = 'u', [23] = 'i',
-	[24] = 'o', [25] = 'p', [30] = 'a', [31] = 's', [32] = 'd', [33] = 'f', [34] = 'g', [35] = 'h', [36] = 'j', [37] = 'k',
-	[38] = 'l', [44] = 'z', [45] = 'x', [46] = 'c', [47] = 'v', [48] = 'b', [49] = 'n', [50] = 'm'}) do
-	KEYS[dik] = {ch, ch:upper()}
-end
 
 -- Returns true to keep the key from the game.
 function UI.keyboard(dik, down)
-	if dik == 42 or dik == 54 then state.shift = down end
-	if not state.naming or not state.open then return false end
-	if not down then return true end
-	if dik == 1 then                                  -- Esc
-		state.naming = nil
-	elseif dik == 28 or dik == 156 then               -- Enter
-		local title = state.naming
-		state.naming = nil
-		if title:match('%S') then UI.save_preset(title) end
-	elseif dik == 14 then                             -- Backspace
-		state.naming = state.naming:sub(1, -2)
-	elseif KEYS[dik] and #state.naming < 40 then
-		state.naming = state.naming .. KEYS[dik][state.shift and 2 or 1]
-	elseif dik ~= 42 and dik ~= 54 then
-		return true
-	end
-	render()
-	return true
+	if not state.open then input:key(dik, down) return false end
+	return input:key(dik, down)
 end
 
 function UI.state() return state end                                                -- for tests
-function UI.rect(id) local w = by_id[id]; local ox, oy = origin(); return w and {ox + w.x + w.w / 2, oy + w.y + w.h / 2} end
+function UI.rect(id) local x, y = win:center(id); return x and {x, y} end
 function UI.widget(id) return by_id[id] end                                        -- for tests
 
 --------------------------------------------------------------------------------------------------
 -- Input
 --------------------------------------------------------------------------------------------------
-local function inside_window(x, y)
+-- The wheel scrolls the spell list
+wheel = function(x, y, delta)
 	local ox, oy = origin()
-	return x >= ox and x <= ox + W and y >= oy and y <= oy + window_h()
-end
-
-local function widget_at(x, y)
-	local ox, oy = origin()
-	for k = #widgets, 1, -1 do
-		local wdg = widgets[k]
-		if (wdg.on_click or wdg.on_right) and is_shown(wdg) and x >= ox + wdg.x and x <= ox + wdg.x + wdg.w
-			and y >= oy + wdg.y and y <= oy + wdg.y + wdg.h then
-			return wdg
-		end
+	if x >= ox + X_LIST and y >= oy + Y_BODY and y < oy + Y_DETAIL then
+		scroller:wheel(delta)
+		render()
+		return true
 	end
-	return nil
+	return false
 end
 
 function UI.mouse(kind, x, y, delta)
 	if not state.open then return false end
-
-	if kind == 0 then   -- move
-		if state.drag then
-			ctx.settings.pos.x, ctx.settings.pos.y = x - state.drag.dx, y - state.drag.dy
-			place_widgets()
-			render()
-			return true
-		end
-		local w = inside_window(x, y) and widget_at(x, y)
-		local id = w and w.id or nil
-		if id ~= state.hovered then state.hovered = id; render() end
-		return false
-	end
-
-	if kind == 1 then   -- left down
-		if not inside_window(x, y) then return false end
-		state.pressed = true
-		local ox, oy = origin()
-		if y <= oy + ROW_H and not widget_at(x, y) then state.drag = {dx = x - ox, dy = y - oy} end
-		return true
-	end
-
-	if kind == 2 then   -- left up
-		if not state.pressed then return false end
-		state.pressed = false
-		if state.drag then
-			state.drag = nil
-			ctx.settings:save()
-			return true
-		end
-		local w = widget_at(x, y)
-		if w and w.on_click then w.on_click() end
-		return true
-	end
-
-	if kind == 4 or kind == 5 then   -- right down / up
-		if not inside_window(x, y) then return false end
-		if kind == 4 then
-			local w = widget_at(x, y)
-			if w and w.on_right then w.on_right() end
-		end
-		return true
-	end
-
-	if kind == 10 then   -- wheel
-		local ox, oy = origin()
-		if inside_window(x, y) and x >= ox + X_LIST and y >= oy + Y_BODY and y < oy + Y_DETAIL then
-			set_scroll(get_scroll() + (delta > 0 and -SCROLL_STEP or SCROLL_STEP))
-			render()
-			return true
-		end
-	end
-	return false
+	return win:mouse(kind, x, y, delta)
 end
 
 return UI
