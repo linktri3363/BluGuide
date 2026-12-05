@@ -23,7 +23,7 @@ local SET_W = 214
 local COL_W = 312                -- one list column (41 characters at size 10)
 local BAR_W = 6                  -- scroll bar
 local Y_TITLE, Y_TABS, Y_BODY = 0, 26, 52
-local DETAIL_H = 52             -- three lines
+local DETAIL_H = 68             -- four lines
 local HELP_H = 70
 local SCROLL_STEP = 3
 
@@ -762,8 +762,21 @@ render = function()
 			elseif row and row.kind == 'delete' then
 				detail = DIM .. 'Delete your preset "' .. row.group.preset.name .. '". Click twice. Its file is ' .. row.group.preset.file .. ' in data/presets.'
 			elseif row and row.kind == 'load' then detail = detail_for_load(row.group.preset)
-			elseif row and row.kind == 'spell' and row.spell.entry and #row.spell.entry.ids > 1 then
-				detail = detail_for_spell(row.spell.id) .. '\n' .. DIM .. 'Choices: ' .. table.concat(row.spell.entry.names, ', ')
+			elseif row and row.kind == 'spell' and row.spell.entry and (#row.spell.entry.ids > 1 or row.spell.entry.skip_if_sub) then
+				-- Explain the list's markers: "+N" = a choice of spells, "*" = left out for some subjobs.
+				local e, notes = row.spell.entry, {}
+				if #e.ids > 1 then
+					notes[#notes + 1] = GOLD .. '+' .. (#e.ids - 1) .. DIM .. ': the guide lets you pick one of these, and bluGuide uses the first you\'ve learned: ' ..
+						WHITE .. table.concat(e.names, ', ') .. DIM .. '.'
+				end
+				if e.skip_if_sub then
+					local subs = {}
+					for job in pairs(e.skip_if_sub) do subs[#subs + 1] = '/' .. job end
+					table.sort(subs)
+					notes[#notes + 1] = GOLD .. '*' .. DIM .. ': left out when your subjob is ' .. table.concat(subs, ' or ') ..
+						' (the guide uses it only for subjobs without their own Dual Wield).'
+				end
+				detail = detail_for_spell(row.spell.id) .. '\n' .. table.concat(notes, '  ')
 			elseif row and row.kind == 'spell' then detail = detail_for_spell(row.spell.id)
 			elseif row and row.group.preset then
 				local p = row.group.preset
@@ -777,7 +790,7 @@ render = function()
 		detail = GOLD .. 'Type a title' .. '\\cr' .. DIM .. '  then press ' .. WHITE .. 'Enter' .. DIM .. ' to save or ' .. WHITE .. 'Esc' .. DIM ..
 			' to cancel. Using your own preset\'s title replaces it.'
 	end
-	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 3))
+	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 4))
 
 	for _, id in ipairs({'helpbtn', 'close', 'openall', 'closeall'}) do set_color(by_id[id], state.hovered == id and C.hover or C.button) end
 
