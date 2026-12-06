@@ -48,6 +48,8 @@ Clone this repo into `Windower\addons\bluguide`.
 | `save <title>` | Save your current set as a preset |
 | `delete <title>` | Delete one of your presets |
 | `books` | Switch macro book when a preset loads (toggle, on by default) |
+| `timer` | Blue Magic lockout countdown after a spell change (toggle, on by default) |
+| `timer move` | Show the timer for a minute so you can drag it into place (`timer reset` puts it back) |
 | `expand` / `collapse` | Open or close every group on the current page |
 | `learned` | Show only spells you've learned (toggle) |
 | `auto` | Open automatically when you change to BLU (toggle, on by default) |
@@ -71,6 +73,12 @@ Loading a preset:
 
 **Advanced DD** costs 75 points at today's spell costs, more than the 70 the guide lists. With 70 points it
 loads everything except its last two spells (Diffusion Ray and the flexible pick).
+
+### Lockout timer
+Changing your spells stops you casting Blue Magic for a minute. bluGuide shows a countdown
+("Blue Magic in 0:42", then "Blue Magic ready") in EnemyBar2's text style with no background, whether the
+change came from bluGuide, the game's menu or another addon. Drag it anywhere; it remembers where. Each change
+restarts the minute.
 
 ### Macro books
 Each preset has its own macro book (built-in presets: books 24-30; presets you save: the next free book from

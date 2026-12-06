@@ -11,6 +11,7 @@ _addon.commands = {'bluguide', 'bg'}
 local config = require('config')
 local M = require('model')
 local ui = require('ui')
+local timer = require('timer')
 
 local defaults = {
 	pos = {x = 120, y = 120},     -- window position (drag the title bar to move it)
@@ -20,7 +21,8 @@ local defaults = {
 	learned_only = false,         -- hide spells you haven't learned
 	auto_show = true,             -- open the window when you change to BLU main or sub
 	tab = 'Traits',
-	switch_books = true,          -- loading a preset switches to its macro book (/macro book N, set 1)
+	switch_books = true,
+	timer = {x = 0, y = 0, show = true}, -- the "Blue Magic in 0:42" countdown (drag it; 0,0 = place it for me)          -- loading a preset switches to its macro book (/macro book N, set 1)
 	columns = 4,                  -- list columns side by side (1-4)
 	rows = 35,                    -- rows per column (20-60)
 	layout2 = false,              -- set once the 4 x 35 layout has been applied
@@ -69,7 +71,13 @@ local function on_ready(first_load)
 		msg = msg,
 		touched = function() last_change = os.time(); need_sync = true end,
 	})
-	M.on_send = function() last_change = os.time(); need_sync = true end
+	M.on_send = function() last_change = os.time(); need_sync = true; timer.start() end
+	if settings.timer.x == 0 and settings.timer.y == 0 then
+		local ws = windower.get_windower_settings()
+		settings.timer.x, settings.timer.y = math.floor(ws.ui_x_res / 2) - 90, math.floor(ws.ui_y_res / 3)
+		settings:save()
+	end
+	timer.init(settings.timer, function() settings:save() end)
 	ui.load_presets(false)
 	if first_load or settings.auto_show then open_if_blu(first_load) end
 end
@@ -84,6 +92,8 @@ local function cmd_help()
 	msg('  save <title>         save your current set as a preset')
 	msg('  delete <title>       delete one of your presets')
 	msg('  books                switch macro book when a preset loads (toggle)')
+	msg('  timer                lockout countdown after a spell change (toggle)')
+	msg('  timer move           show the timer for a minute so you can drag it')
 	msg('  expand | collapse    open or close every group on the current page')
 	msg('  learned              show only spells you\'ve learned (toggle)')
 	msg('  auto                 open automatically when you change to BLU (toggle)')
@@ -122,6 +132,23 @@ windower.register_event('addon command', function(cmd, ...)
 		settings.auto_show = not settings.auto_show
 		settings:save()
 		msg('Open automatically on BLU: ' .. (settings.auto_show and 'on' or 'off'))
+	elseif cmd == 'timer' then
+		local sub = args[1] and args[1]:lower()
+		if sub == 'move' or sub == 'test' then
+			timer.preview()
+			msg('Drag the timer where you want it; its position is saved.')
+		elseif sub == 'reset' then
+			local ws = windower.get_windower_settings()
+			settings.timer.x, settings.timer.y = math.floor(ws.ui_x_res / 2) - 90, math.floor(ws.ui_y_res / 3)
+			settings:save()
+			timer.init(settings.timer, function() settings:save() end)
+			timer.preview()
+		else
+			settings.timer.show = not settings.timer.show
+			settings:save()
+			if not settings.timer.show then timer.stop() end
+			msg('Blue Magic lockout timer: ' .. (settings.timer.show and 'on' or 'off'))
+		end
 	elseif cmd == 'books' then
 		settings.switch_books = not settings.switch_books
 		settings:save()
@@ -172,7 +199,16 @@ windower.register_event('incoming chunk', function(id)
 	if id == 0x044 then need_sync = true end
 end)
 
+-- 0x102 = you changed your Blue Magic set (from bluGuide, the game's menu, or another addon).
+-- Each change starts the 60-second lockout on casting Blue Magic.
+windower.register_event('outgoing chunk', function(id)
+	if id ~= 0x102 or not settings then return end
+	local p = windower.ffxi.get_player()
+	if p and (p.main_job == 'BLU' or (p.sub_job == 'BLU' and p.main_job ~= 'PUP')) then timer.start() end
+end)
+
 windower.register_event('prerender', function()
+	if settings then timer.update() end
 	if not settings or not ui.is_open() then return end
 	local now = os.time()
 	if M.busy() or now - last_change < SYNC_HOLD then return end
@@ -183,7 +219,7 @@ windower.register_event('prerender', function()
 end)
 
 windower.register_event('logout', function()
-	if settings then ui.close() end
+	if settings then ui.close(); timer.stop() end
 	settings = nil
 end)
 
