@@ -104,9 +104,18 @@ local SET_SPEED = 0.65
 local queue, pumping = {}, false
 M.on_send = nil   -- called after each request (bluguide.lua uses it to hold off re-reading the set)
 
+local when_done = {}
+
 local function pump()
 	local op = table.remove(queue, 1)
-	if not op then pumping = false return end
+	if not op then
+		pumping = false
+		-- Everything's been set: run anything waiting for that (e.g. the "loaded" message).
+		local fns = when_done
+		when_done = {}
+		for _, fn in ipairs(fns) do fn() end
+		return
+	end
 	if op[1] == 'remove' then windower.ffxi.remove_blue_magic_spell(op[2])
 	else windower.ffxi.set_blue_magic_spell(op[2], op[3]) end
 	if M.on_send then M.on_send() end
@@ -119,6 +128,11 @@ local function send(op)
 end
 
 function M.busy() return pumping or #queue > 0 end
+
+-- Run `fn` once every queued change has been sent (now, if nothing is queued).
+function M.after(fn)
+	if M.busy() then when_done[#when_done + 1] = fn else fn() end
+end
 
 local function free_slot()
 	for i = 1, M.limits.slots do

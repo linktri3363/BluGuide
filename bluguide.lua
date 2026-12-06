@@ -208,7 +208,7 @@ windower.register_event('outgoing chunk', function(id)
 end)
 
 windower.register_event('prerender', function()
-	if settings then timer.update() end
+	if settings then timer.update(M.busy()) end
 	if not settings or not ui.is_open() then return end
 	local now = os.time()
 	if M.busy() or now - last_change < SYNC_HOLD then return end

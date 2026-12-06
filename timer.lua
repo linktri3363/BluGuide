@@ -48,8 +48,9 @@ end
 
 function T.stop() started = nil; if text then text:hide() end end
 
--- Called every frame.
-function T.update()
+-- Called every frame. `busy` = bluGuide is still sending spell changes: hold until the last one,
+-- then count the minute from it (each change restarts the lockout, so only the last one counts).
+function T.update(busy)
 	if not text then return end
 	-- Save a new position once you've stopped dragging it (not every frame of the drag).
 	local x, y = text:pos()
@@ -61,6 +62,11 @@ function T.update()
 		save()
 	end
 	if not started then return end
+	if busy and not preview then
+		text:text('\\cs(255,255,255)Setting spells...\\cr')
+		text:show()
+		return
+	end
 	local left = LOCKOUT - (os.time() - started)
 	if left > 0 then
 		local secs = math.ceil(left)

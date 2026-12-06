@@ -301,7 +301,13 @@ function UI.load_preset(p)
 		coroutine.schedule(function() windower.send_command('input /macro set 1') end, 1)
 	end
 	if n == 0 then ctx.msg(p.name .. ' is already set.')
-	else ctx.msg(('Loading %s: %d change(s), %d spells, %d/%d points.'):format(p.name, n, #ids, r.cost, M.limits.points)) end
+	else
+		ctx.msg(('Loading %s: %d change(s), %d spells, %d/%d points...'):format(p.name, n, #ids, r.cost, M.limits.points))
+		local limit = M.limits.points
+		M.after(function()
+			ctx.msg(('%s loaded: %d spells, %d/%d points. Blue Magic can be cast again in 1:00.'):format(p.name, #ids, r.cost, limit))
+		end)
+	end
 	if #r.missing > 0 then ctx.msg('Not learned (skipped): ' .. table.concat(r.missing, ', ')) end
 	if #r.no_room > 0 then ctx.msg('No room for: ' .. table.concat(r.no_room, ', ')) end
 	if #r.skipped > 0 then ctx.msg('Not needed with /' .. (M.sub or '?') .. ': ' .. table.concat(r.skipped, ', ')) end
