@@ -372,6 +372,23 @@ end
 function UI.load_presets(report)
 	local list, errors = PR.load_all()
 	presets = list
+	-- Presets you saved before macro books existed get one now (next free book from 31 to 38).
+	for _, p in ipairs(list) do
+		if p.user and not p.book then
+			local book = PR.free_book(list)
+			if not book then
+				ctx.msg(p.name .. ': no free macro book (31-38 are all used), so it has no macro book.')
+			else
+				local ok, err = PR.set_book(p, book)
+				if ok then
+					ctx.msg(p.name .. ' now has macro book ' .. book .. '. MacroBuilder is building it (needs MacroBuilder loaded); copy it in at your next logout.')
+					windower.send_command('mb blu ' .. book)
+				else
+					ctx.msg(p.name .. ': couldn\'t give it a macro book (' .. tostring(err) .. ').')
+				end
+			end
+		end
+	end
 	for _, e in ipairs(errors) do ctx.msg('Preset not loaded - ' .. e) end
 	for _, p in ipairs(list) do
 		for _, w in ipairs(p.warnings) do ctx.msg(p.file .. ': ' .. w) end

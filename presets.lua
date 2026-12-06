@@ -151,6 +151,25 @@ function P.save(title, ids, existing, book)
 	return path
 end
 
+-- Give one of your presets a macro book by adding "book = N," to its file (after the name line).
+-- For presets saved before macro books existed. Returns true, or nil and an error.
+function P.set_book(preset, book)
+	if not preset.user or not preset.path then return nil, 'not one of your presets' end
+	local src = read(preset.path)
+	if not src then return nil, 'could not read ' .. preset.path end
+	if src:match('\n%s*book%s*=') then return nil, 'already has a book' end
+	local new, n = src:gsub('(\n([ \t]*)name%s*=[^\n]*\n)', function(line, indent)
+		return line .. indent .. 'book = ' .. book .. ',                  -- macro book MacroBuilder builds for this preset (//mb blu)\n'
+	end, 1)
+	if n == 0 then return nil, 'no name line found' end
+	local f, err = io.open(preset.path, 'w')
+	if not f then return nil, tostring(err) end
+	f:write(new)
+	f:close()
+	preset.book = book
+	return true
+end
+
 function P.delete(preset)
 	if not preset.user then return nil, 'built-in presets can\'t be deleted here' end
 	local ok, err = os.remove(preset.path)
