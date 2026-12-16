@@ -18,6 +18,7 @@ Clone this repo into `Windower\addons\bluguide`.
 **Then, in game:** `//lua load bluguide`. The window opens if you're BLU main or sub.
 
 ## Using it
+- **Opening it:** `//bg`, or click the gold **BLU** One-Touch Button (bottom-left, in the row with the Hub, EB2, SB, Trust and DI buttons). Drag it anywhere; drop it near another of those buttons and it snaps flush beside, above or below it. **[Btn]** in the title bar turns it on or off.
 - **Left:** your current set, with slots and points used. Click a spell to remove it.
   Under it, **Job traits** lists the traits the set gives you: strength (the highest tier reached) and
   the trait points behind it, or "sub" if it comes from your subjob. Hover for details; click to jump to it
@@ -42,6 +43,7 @@ Clone this repo into `Windower\addons\bluguide`.
 |---|---|
 | *(none)* | Open or close the window |
 | `show` / `hide` | Open or close the window |
+| `button [on\|off\|reset]` | The gold BLU One-Touch Button: turn it on/off, or put it back at its starting spot |
 | `tab <name>` | Traits, Utility, Damage, Procs or Presets |
 | `presets` | List presets (reloads the `presets` folder) |
 | `preset <name>` | Load a preset |

@@ -57,6 +57,7 @@ local ELEMENT_COLOR = {
 }
 
 local ctx                -- {settings, msg}
+local otb                -- the One-Touch Button (made below)
 local state = {open = false, rows = {}, scroll = {}}
 local input              -- typing a preset title (LinkUI text input), created under Keyboard
 local pages = nil        -- from G.build, per level
@@ -370,8 +371,11 @@ local function build()
 	layout(ctx.settings)
 	add('bg', 0, 0, W, 10, {color = C.window, label = false})
 	add('title', 0, Y_TITLE, W, ROW_H, {color = C.bar})
-	add('openall', W - 56 - 100 - 4 - 52 - 4 - 52, Y_TITLE + 2, 52, ROW_H - 4, {text = '+ All', text_dy = 1, on_click = function() UI.set_all(true) end})
-	add('closeall', W - 56 - 100 - 4 - 52, Y_TITLE + 2, 52, ROW_H - 4, {text = '- All', text_dy = 1, on_click = function() UI.set_all(false) end})
+	add('openall', W - 90 - 100 - 4 - 52 - 4 - 52, Y_TITLE + 2, 52, ROW_H - 4, {text = '+ All', text_dy = 1, on_click = function() UI.set_all(true) end})
+	add('closeall', W - 90 - 100 - 4 - 52, Y_TITLE + 2, 52, ROW_H - 4, {text = '- All', text_dy = 1, on_click = function() UI.set_all(false) end})
+	-- (learned / - All / + All sit left of [Btn]: W - 90 = [Btn]'s left edge minus a 4px gap)
+	add('otbtn', W - 86, Y_TITLE + 2, 30, ROW_H - 4, {text = 'Btn', center = true, on_click = function()
+		UI.set_button(ctx.settings.show_button == false) end})
 	add('helpbtn', W - 52, Y_TITLE + 2, 22, ROW_H - 4, {text = '?', text_dy = 1, on_click = UI.toggle_help})
 	add('close', W - 26, Y_TITLE + 2, 22, ROW_H - 4, {text = 'X', text_dy = 1, on_click = function() UI.close() end})
 
@@ -413,7 +417,7 @@ local function build()
 		add('tab' .. k, tx, Y_TABS, w, ROW_H, {text = tab, on_click = function() UI.set_tab(tab) end})
 		tx = tx + w + GAP
 	end
-	add('learned', W - 56 - 100, Y_TITLE + 2, 100, ROW_H - 4, {text_dy = 1, on_click = UI.toggle_learned})
+	add('learned', W - 90 - 100, Y_TITLE + 2, 100, ROW_H - 4, {text_dy = 1, on_click = UI.toggle_learned})
 
 	-- List rows flow down the first column, then the next (like a newspaper).
 	for r = 1, VISIBLE do
@@ -741,6 +745,9 @@ render = function()
 	by_id.detail.label:text(wrap(detail, math.floor((W - 2 * PAD - 8) / (0.82 * ctx.settings.font_size)), 4))
 
 	for _, id in ipairs({'helpbtn', 'close', 'openall', 'closeall'}) do set_color(by_id[id], win.hovered == id and C.hover or C.button) end
+	-- [Btn]: gold when the One-Touch Button is on, dim when it's off
+	win:set_text('otbtn', (ctx.settings.show_button ~= false and ui.GOLD or ui.DIM) .. 'Btn')
+	set_color(by_id.otbtn, win.hovered == 'otbtn' and C.hover or C.button)
 
 	win:apply_visibility()
 end
@@ -749,6 +756,29 @@ end
 -- Open / close
 --------------------------------------------------------------------------------------------------
 function UI.init(c) ctx = c; layout(ctx.settings) end
+
+--------------------------------------------------------------------------------------------------
+-- One-Touch Button: the gold "BLU" button that opens/closes this window. Same look as the Hub,
+-- EB2, SB, Trust and DI buttons; drag it anywhere, drop it near another one to snap to it.
+-- The [Btn] toggle in the title bar (or //bg button) turns it on or off.
+--------------------------------------------------------------------------------------------------
+otb = ui.launcher{
+	name = 'BLU', label = 'BLU', default_x = 410,
+	pos = function() return ctx and ctx.settings.button end,
+	set_pos = function(p) if ctx then ctx.settings.button = p end end,
+	enabled = function() return (ctx and ctx.settings and ctx.settings.show_button ~= false) == true end,
+	on_click = function() if state.open then UI.close() elseif ctx.open then ctx.open() else UI.open() end end,
+	save = function() if ctx then ctx.settings:save() end end,
+}
+UI.button = otb
+function UI.button_refresh() otb:refresh() end
+function UI.button_reset() otb:reset() end
+function UI.set_button(on)
+	ctx.settings.show_button = on
+	ctx.settings:save()
+	otb:refresh()
+	if state.open then render() end
+end
 
 -- Re-read the set from the game and redraw. Rebuilds the groups if your BLU level changed.
 function UI.refresh()
@@ -831,6 +861,7 @@ wheel = function(x, y, delta)
 end
 
 function UI.mouse(kind, x, y, delta)
+	if otb:mouse(kind, x, y, delta) then return true end
 	if not state.open then return false end
 	return win:mouse(kind, x, y, delta)
 end

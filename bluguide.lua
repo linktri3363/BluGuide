@@ -29,6 +29,8 @@ local defaults = {
 	opacity = 0.7,                -- window background opacity (0.2-1; text stays solid)
 	opacity2 = false,             -- set once the 0.7 default has been applied
 	collapsed = 'none',           -- groups you've closed (everything else starts open)
+	show_button = true,           -- the gold "BLU" One-Touch Button ([Btn] in the title bar or //bg button)
+	button = {x = -9999, y = -9999},  -- its spot (-9999 = the starting spot, in the row with Hub, EB2...)
 }
 
 local settings
@@ -70,7 +72,9 @@ local function on_ready(first_load)
 		settings = settings,
 		msg = msg,
 		touched = function() last_change = os.time(); need_sync = true end,
+		open = function() open_if_blu(true) end,
 	})
+	ui.button_refresh()
 	M.on_send = function() last_change = os.time(); need_sync = true; timer.start() end
 	if settings.timer.x == 0 and settings.timer.y == 0 then
 		local ws = windower.get_windower_settings()
@@ -103,6 +107,7 @@ local function cmd_help()
 	msg('  rows <20-60>         rows per column (default 35)')
 	msg('  opacity <0.2-1>      window opacity (default 0.7)')
 	msg('  help toggle          turn on-screen help on/off')
+	msg('  button [on|off|reset]  the gold BLU button that opens this window ([Btn] in the title bar too)')
 end
 
 windower.register_event('addon command', function(cmd, ...)
@@ -113,6 +118,14 @@ windower.register_event('addon command', function(cmd, ...)
 		if ui.is_open() then ui.close() else open_if_blu(true) end
 	elseif cmd == 'show' or cmd == 'open' then open_if_blu(true)
 	elseif cmd == 'hide' or cmd == 'close' then ui.close()
+	elseif cmd == 'button' then
+		local v = (args[1] or ''):lower()
+		if v == 'reset' then ui.button_reset(); msg('BLU button moved back to its starting spot.')
+		else
+			local on = (v == 'on') or (v ~= 'off' and settings.show_button == false)
+			ui.set_button(on)
+			msg('BLU button ' .. (on and 'on (click it to open bluGuide; drag to move it).' or 'off. //bg still opens the window.'))
+		end
 	elseif cmd == 'tab' then
 		if not ui.set_tab(args[1]) then msg('Tabs: Traits, Utility, Damage, Procs, Presets.') end
 	elseif cmd == 'presets' then ui.load_presets(true)

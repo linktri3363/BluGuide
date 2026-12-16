@@ -55,4 +55,41 @@ local ok2, err2 = pcall(UI.rebuild)
 check(ok2 and UI.widget('row1').box._shown, 'rebuild ' .. tostring(err2))
 click('close')
 check(not UI.is_open() and not UI.widget('row1').box._shown, 'close hides')
+
+-- One-Touch Button ("BLU") and the [Btn] toggle
+do
+  local DOCK = '../linkui_buttons.txt'   -- next to the addon folder (addon_path is ./ here)
+  local function dock() local f = io.open(DOCK); if not f then return '' end; local t = f:read('*a'); f:close(); return t end
+  windower.ffxi = windower.ffxi or {}
+  local old_info = windower.ffxi.get_info
+  windower.ffxi.get_info = function() return {logged_in = true} end
+  windower.get_windower_settings = windower.get_windower_settings or function() return {ui_y_res = 1080} end
+  local opened = 0
+  local c = UI.ctx and UI.ctx() or nil
+  settings.show_button = true; settings.button = {x = -9999, y = -9999}
+  UI.button_refresh()
+  local b = UI.button.win:get('b')
+  check(UI.button:is_shown() and b.label._text:find('BLU'), 'BLU button shown')
+  check(settings.button.x == 410 and b.w == 46 and b.h == 20 and b.center, 'starts at x 410, 46x20, centered')
+  check(dock():find('\nBLU 410 '), 'in the button dock')
+  if UI.is_open() then UI.close() end
+  UI.mouse(0, 420, settings.button.y + 5); UI.mouse(1, 420, settings.button.y + 5); UI.mouse(2, 420, settings.button.y + 5)
+  check(UI.is_open(), 'clicking the BLU button opens the window')
+  UI.mouse(1, 420, settings.button.y + 5); UI.mouse(2, 420, settings.button.y + 5)
+  check(not UI.is_open(), 'clicking again closes it')
+  UI.open()
+  local ob, lb = UI.widget('otbtn'), UI.widget('learned')
+  check(ob and ob.label._text:find('Btn'), '[Btn] in the title bar')
+  check(lb.x + lb.w <= ob.x - 4, '[Btn] does not overlap the learned toggle')
+  local hb = UI.widget('helpbtn'); check(ob.x + ob.w <= hb.x, '[Btn] left of [?]')
+  local r = {UI.button and 0}
+  local bx, by = ob.x + 5 + 50, ob.y + 5 + 40
+  UI.set_button(false)
+  check(settings.show_button == false and not UI.button:is_shown() and not dock():find('\nBLU '), 'turning it off hides it and leaves the dock')
+  check(ob.label._text:find('150,158,172'), '[Btn] dim while off')
+  UI.set_button(true)
+  check(UI.button:is_shown() and ob.label._text:find('255,215,120'), 'back on, [Btn] gold')
+  windower.ffxi.get_info = old_info
+  os.remove(DOCK)
+end
 print(fails == 0 and 'ALL PASS' or fails .. ' FAILED')
