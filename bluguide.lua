@@ -19,7 +19,8 @@ local defaults = {
 	font_size = 10,
 	show_instructions = true,     -- on-screen help (toggle: [?] button or //bg help toggle)
 	learned_only = false,         -- hide spells you haven't learned
-	auto_show = true,             -- open the window when you change to BLU main or sub
+	auto_show = false,            -- open the window when you change to BLU main or sub (//bg auto turns it on)
+	manual_open = false,          -- one-time switch of auto_show to off (the window now opens only when you ask)
 	tab = 'Traits',
 	switch_books = true,
 	timer = {x = 0, y = 0, show = true}, -- the "Blue Magic in 0:42" countdown (drag it; 0,0 = place it for me)          -- loading a preset switches to its macro book (/macro book N, set 1)
@@ -83,7 +84,12 @@ local function on_ready(first_load)
 	end
 	timer.init(settings.timer, function() settings:save() end)
 	ui.load_presets(false)
-	if first_load or settings.auto_show then open_if_blu(first_load) end
+	-- The window opens only when you ask (//bg or the button), unless you turned on //bg auto.
+	if not settings.manual_open then
+		settings.auto_show, settings.manual_open = false, true
+		settings:save()
+	end
+	if settings.auto_show then open_if_blu(false) end
 end
 
 local function cmd_help()
@@ -100,7 +106,7 @@ local function cmd_help()
 	msg('  timer move           show the timer for a minute so you can drag it')
 	msg('  expand | collapse    open or close every group on the current page')
 	msg('  learned              show only spells you\'ve learned (toggle)')
-	msg('  auto                 open automatically when you change to BLU (toggle)')
+	msg('  auto                 open automatically when you change to BLU (toggle; off by default)')
 	msg('  refresh              re-read your set from the game')
 	msg('  reset                move the window back to the top-left')
 	msg('  columns <1-4>        list columns side by side (default 4)')

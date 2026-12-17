@@ -49,12 +49,12 @@ Clone this repo into `Windower\addons\bluguide`.
 | `preset <name>` | Load a preset |
 | `save <title>` | Save your current set as a preset |
 | `delete <title>` | Delete one of your presets |
-| `books` | Switch macro book when a preset loads (toggle, on by default) |
-| `timer` | Blue Magic lockout countdown after a spell change (toggle, on by default) |
+| `books` | Switch macro book when a preset loads (toggle, off by default: the window opens only when you ask) |
+| `timer` | Blue Magic lockout countdown after a spell change (toggle, off by default: the window opens only when you ask) |
 | `timer move` | Show the timer for a minute so you can drag it into place (`timer reset` puts it back) |
 | `expand` / `collapse` | Open or close every group on the current page |
 | `learned` | Show only spells you've learned (toggle) |
-| `auto` | Open automatically when you change to BLU (toggle, on by default) |
+| `auto` | Open automatically when you change to BLU (toggle, off by default: the window opens only when you ask) |
 | `refresh` | Re-read your set from the game |
 | `reset` | Move the window back to the top-left |
 | `columns <1-4>` | List columns side by side (default 4) |
